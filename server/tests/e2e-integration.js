@@ -777,10 +777,56 @@ const runE2E = async () => {
       throw new Error(`Custom +30m extra charge or paid->partially_paid balance transition failed: ${JSON.stringify(adminExt30.data)}`);
     }
 
-    // Complete session while payment is still pending (partially_paid) -> appears in pending_payment filter & active-sessions queue
+    // Early close within 5-minute grace window: create a 60m booking extended +30m (₹250 + ₹120 = ₹370)
+    // and close at 64m elapsed (4m over -> within 5m grace) -> bill resets back to ₹250!
+    const graceBooking = await Booking.create({
+      bookingReference: `BL-GRACE-${Date.now()}`,
+      customerId: regRes.data.user.id,
+      customerName: 'Grace Check Player',
+      customerEmail: 'rohan.joshi@example.com',
+      customerPhone: '+91 98888 77777',
+      gameId: snookerGame._id,
+      resourceId: firstTable._id,
+      startAt: new Date(Date.now() - 64 * 60 * 1000),
+      endAt: new Date(Date.now() + 26 * 60 * 1000),
+      actualStartTime: new Date(Date.now() - 64 * 60 * 1000),
+      sessionEndTime: new Date(Date.now() + 26 * 60 * 1000),
+      durationMinutes: 60,
+      extraMinutes: 30,
+      extraAmount: 120,
+      pricingSnapshot: { baseRate: 250, priceUnit: 'per_hour', hourlyEquivalent: 250 },
+      subtotal: 370,
+      totalAmount: 370,
+      bookingStatus: 'confirmed',
+      sessionStatus: 'in_progress',
+      paymentStatus: 'unpaid'
+    });
+    const graceCloseRes = await request('PATCH', `/api/bookings/${graceBooking._id}/session/complete`, null, adminToken);
+    if (
+      !graceCloseRes.ok ||
+      graceCloseRes.data.data?.extraMinutes !== 0 ||
+      graceCloseRes.data.data?.extraAmount !== 0 ||
+      graceCloseRes.data.data?.totalAmount !== 250
+    ) {
+      throw new Error(`5-min grace period close recalculation failed: ${JSON.stringify(graceCloseRes.data)}`);
+    }
+    await Booking.deleteOne({ _id: graceBooking._id });
+
+    // Now simulate full extra-time elapsed (120 mins used = 60m + 60m extra) & close while partially_paid
+    await Booking.updateOne(
+      { _id: endedTestBooking._id },
+      { actualStartTime: new Date(Date.now() - 120 * 60 * 1000), startAt: new Date(Date.now() - 120 * 60 * 1000) }
+    );
     const closedPendingRes = await request('PATCH', `/api/bookings/${endedTestBooking._id}/session/complete`, null, adminToken);
-    if (!closedPendingRes.ok) {
-      throw new Error(`Failed closing test session: ${JSON.stringify(closedPendingRes.data)}`);
+    if (!closedPendingRes.ok || closedPendingRes.data.data?.totalAmount !== 503) {
+      throw new Error(`Failed closing full extra-time session: ${JSON.stringify(closedPendingRes.data)}`);
+    }
+    const recentlyCompletedRes = await request('GET', '/api/bookings/admin/list?status=recently_completed', null, adminToken);
+    if (
+      !recentlyCompletedRes.ok ||
+      recentlyCompletedRes.data.data?.[0]?._id !== endedTestBooking._id.toString()
+    ) {
+      throw new Error(`Recently Completed filter did not place latest closed session first: ${JSON.stringify(recentlyCompletedRes.data.data?.[0])}`);
     }
     const pendingPayListRes = await request('GET', '/api/bookings/admin/list?paymentStatus=pending_payment', null, adminToken);
     const hasEndedInPending = pendingPayListRes.data.data?.some((b) => b._id === endedTestBooking._id.toString());

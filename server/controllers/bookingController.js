@@ -766,7 +766,11 @@ const getAdminBookings = async (req, res, next) => {
     const query = {};
 
     if (status && status !== 'all') {
-      query.bookingStatus = status;
+      if (status === 'recently_completed') {
+        query.bookingStatus = 'completed';
+      } else {
+        query.bookingStatus = status;
+      }
     }
 
     if (paymentStatus && paymentStatus !== 'all' && req.user.role === 'admin') {
@@ -823,11 +827,16 @@ const getAdminBookings = async (req, res, next) => {
     const limitNum = parseInt(limit, 10) || 20;
     const skip = (pageNum - 1) * limitNum;
 
+    const sortOption =
+      status === 'recently_completed' || status === 'completed'
+        ? { sessionCompletedAt: -1, endAt: -1, updatedAt: -1 }
+        : { createdAt: -1, startAt: -1 };
+
     const [bookings, totalCount] = await Promise.all([
       Booking.find(query)
         .populate('gameId', 'name category')
         .populate('resourceId', 'name resourceCode')
-        .sort({ createdAt: -1, startAt: -1 })
+        .sort(sortOption)
         .skip(skip)
         .limit(limitNum),
       Booking.countDocuments(query)
@@ -1082,7 +1091,7 @@ const updateAdminBookingStatus = async (req, res, next) => {
       refundReason
     } = req.body;
 
-    const booking = await Booking.findById(id);
+    const booking = await Booking.findById(id).populate('gameId resourceId');
     if (!booking) {
       return res.status(404).json({ success: false, message: 'Booking not found' });
     }
@@ -1115,8 +1124,16 @@ const updateAdminBookingStatus = async (req, res, next) => {
         }
       }
       if (bookingStatus === 'completed') {
+        const closeNow = new Date();
+        const wasActiveOrExtended =
+          booking.sessionStatus === 'in_progress' ||
+          Number(booking.extraMinutes || 0) > 0 ||
+          Number(booking.extraAmount || 0) > 0;
+        if (wasActiveOrExtended) {
+          recalculateExtraTimeOnClose(booking, closeNow);
+        }
         booking.sessionStatus = 'completed';
-        booking.sessionCompletedAt = new Date();
+        booking.sessionCompletedAt = closeNow;
         booking.sessionCompletedNotifiedAdmin = false;
         booking.sessionCompletedNotifiedCustomer = false;
       }
@@ -1624,6 +1641,58 @@ const extendSessionTimer = async (req, res, next) => {
   }
 };
 
+const recalculateExtraTimeOnClose = (booking, closeTime = new Date()) => {
+  const prevExtraMinutes = Number(booking.extraMinutes || 0);
+  const prevExtraAmount = Number(booking.extraAmount || 0);
+
+  if (prevExtraMinutes <= 0 && prevExtraAmount <= 0) {
+    return;
+  }
+
+  const startRef = booking.actualStartTime || booking.startAt;
+  const startMs = new Date(startRef).getTime();
+  const closeMs = closeTime.getTime();
+  const bookedDuration = Number(booking.durationMinutes || 60);
+  const actualElapsedMinutes = Math.max(0, Math.round((closeMs - startMs) / 60000));
+  const rawExtraUsed = actualElapsedMinutes - bookedDuration;
+
+  let recalcExtraMinutes = prevExtraMinutes;
+  let recalcExtraAmount = prevExtraAmount;
+
+  // 5-minute grace window: within 5 mins over booked slot counts as booked base duration only
+  if (rawExtraUsed <= 5) {
+    recalcExtraMinutes = 0;
+    recalcExtraAmount = 0;
+  } else if (prevExtraMinutes > 0 && rawExtraUsed < prevExtraMinutes) {
+    recalcExtraMinutes = rawExtraUsed;
+    recalcExtraAmount = calculateExtraTimeAmount(booking, rawExtraUsed);
+  }
+
+  const baseSubtotal = Math.max(0, Number(booking.subtotal || 0) - prevExtraAmount);
+  const baseTotal = Math.max(0, Number(booking.totalAmount || 0) - prevExtraAmount);
+
+  booking.extraMinutes = recalcExtraMinutes;
+  booking.extraAmount = recalcExtraAmount;
+  booking.subtotal = baseSubtotal + recalcExtraAmount;
+  booking.totalAmount = baseTotal + recalcExtraAmount;
+  booking.sessionEndTime = closeTime;
+
+  if (recalcExtraMinutes < prevExtraMinutes) {
+    booking.endAt = closeTime;
+  }
+
+  if (
+    booking.paymentStatus === 'partially_paid' &&
+    Number(booking.depositAmount || 0) >= booking.totalAmount
+  ) {
+    booking.paymentStatus = 'paid';
+    booking.amountReceived = Math.max(
+      Number(booking.amountReceived || 0),
+      Number(booking.depositAmount || 0)
+    );
+  }
+};
+
 // @desc    Complete / End session timer
 // @route   PATCH /api/bookings/:id/session/complete
 // @access  Private (Admin or Staff with 'bookings')
@@ -1635,9 +1704,12 @@ const completeSessionTimer = async (req, res, next) => {
       return res.status(404).json({ success: false, message: 'Reservation not found' });
     }
 
+    const closeNow = new Date();
+    recalculateExtraTimeOnClose(booking, closeNow);
+
     booking.sessionStatus = 'completed';
     booking.bookingStatus = 'completed';
-    booking.sessionCompletedAt = new Date();
+    booking.sessionCompletedAt = closeNow;
     booking.timeEndedNotified = true;
     // Admin/Staff just triggered Finish on desk; keep customer flag false so customer gets pop-up + sound + payment info
     booking.sessionCompletedNotifiedAdmin = isAdminUser(req.user);

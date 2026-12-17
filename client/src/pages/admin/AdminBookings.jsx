@@ -560,13 +560,33 @@ const AdminBookings = () => {
               </>
             )}
 
+            <button
+              type="button"
+              onClick={() => {
+                setStatusFilter((prev) =>
+                  prev === 'recently_completed' ? 'all' : 'recently_completed'
+                );
+                setCurrentPage(1);
+              }}
+              className={`btn btn-sm flex items-center gap-1.5 ${
+                statusFilter === 'recently_completed'
+                  ? 'btn-gold font-bold'
+                  : 'btn-outline text-main border-gold/40'
+              }`}
+              title="Show recently closed / completed sessions first"
+            >
+              <CheckCircle2 size={14} />
+              <span>Recently Completed</span>
+            </button>
+
             <select
               value={statusFilter}
               onChange={(e) => { setStatusFilter(e.target.value); setCurrentPage(1); }}
               className="form-select text-sm flex-1"
-              style={{ minWidth: '130px', width: 'auto', height: '38px' }}
+              style={{ minWidth: '145px', width: 'auto', height: '38px' }}
             >
               <option value="all">All Statuses</option>
+              <option value="recently_completed">Recently Completed</option>
               <option value="confirmed">Confirmed</option>
               <option value="pending">Pending</option>
               <option value="completed">Completed</option>
