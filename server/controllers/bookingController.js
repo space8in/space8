@@ -853,9 +853,7 @@ const createAdminBooking = async (req, res, next) => {
       return res.status(400).json({ success: false, message: 'Customer name is required.' });
     }
 
-    if (!customerPhone || !customerPhone.trim()) {
-      return res.status(400).json({ success: false, message: 'Customer phone number is required.' });
-    }
+    const resolvedPhone = customerPhone ? customerPhone.trim() : '';
 
     const game = await Game.findById(gameId);
     if (!game) {
@@ -923,8 +921,8 @@ const createAdminBooking = async (req, res, next) => {
       }
     }
 
-    // Resolve customer email (allow walk-in without email; create fallback address)
-    const cleanPhone = customerPhone.trim().replace(/[^a-zA-Z0-9]/g, '') || Date.now();
+    // Resolve customer email (allow walk-in without phone or email; create fallback address)
+    const cleanPhone = resolvedPhone.replace(/[^a-zA-Z0-9]/g, '') || Date.now().toString(36);
     const fallbackEmail = `walkin_${cleanPhone}@billiardslounge.local`;
     const resolvedEmail = (customerEmail && customerEmail.trim()) ? customerEmail.trim().toLowerCase() : fallbackEmail;
 
@@ -980,7 +978,7 @@ const createAdminBooking = async (req, res, next) => {
       customerId: existingUser ? existingUser._id : null,
       customerName: customerName.trim(),
       customerEmail: resolvedEmail,
-      customerPhone: customerPhone.trim(),
+      customerPhone: resolvedPhone,
       gameId: game._id,
       resourceId: assignedResource._id,
       startAt,

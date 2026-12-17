@@ -37,7 +37,7 @@ const bookingSchema = new mongoose.Schema(
     },
     customerPhone: {
       type: String,
-      required: [true, 'Customer phone is required'],
+      default: '',
       trim: true
     },
     gameId: {

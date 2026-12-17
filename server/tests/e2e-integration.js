@@ -108,6 +108,12 @@ const runE2E = async () => {
     // 5. Fetch Public Games
     const gamesRes = await request('GET', '/api/games');
     if (!gamesRes.ok || gamesRes.data.data.length < 1) throw new Error('Public games list failed');
+    const chessStillPresent = gamesRes.data.data.find(
+      (g) => String(g.slug || '').includes('chess') || String(g.name || '').toLowerCase().includes('chess')
+    );
+    if (chessStillPresent) {
+      throw new Error(`Deprecated chess game still visible: ${chessStillPresent.name}`);
+    }
     const snookerGame = gamesRes.data.data.find(g => g.slug === 'snooker-championship') || gamesRes.data.data[0];
     console.log(`  ✅ 5. Public games catalog loaded (${gamesRes.data.data.length} games active)`);
 
@@ -384,7 +390,23 @@ const runE2E = async () => {
     if (!collectPayRes.ok || collectPayRes.data.data?.paymentMode !== 'cash' || collectPayRes.data.data?.paymentStatus !== 'paid') {
       throw new Error(`Admin collect payment failed: ${JSON.stringify(collectPayRes.data)}`);
     }
-    console.log(`  ✅ 15. Admin auto-assigned walk-in & Cash Collect Payment succeeded (Assigned: ${adminAutoRes.data.data.resourceId?.name}, Received: ₹${collectPayRes.data.data.amountReceived})`);
+    const adminNoPhoneRes = await request('POST', '/api/bookings/admin/create', {
+      gameId: poolGame._id,
+      resourceId: 'auto',
+      date: dateStr,
+      time: '20:00',
+      durationMinutes: 60,
+      customerName: 'Desk Guest No Phone',
+      customerPhone: '',
+      customerEmail: '',
+      paymentStatus: 'unpaid',
+      bookingStatus: 'confirmed'
+    }, adminToken);
+    if (adminNoPhoneRes.status !== 201) {
+      throw new Error(`Admin manual booking without phone failed: ${JSON.stringify(adminNoPhoneRes.data)}`);
+    }
+    await Booking.deleteOne({ _id: adminNoPhoneRes.data.data._id });
+    console.log(`  ✅ 15. Admin auto-assigned walk-in, optional-phone manual booking, & Cash Collect Payment succeeded (Assigned: ${adminAutoRes.data.data.resourceId?.name}, Received: ₹${collectPayRes.data.data.amountReceived})`);
 
     // 15b. Admin Cancels Booking for Shop Issue & Issues Refund
     const cancelRefundRes = await request('PATCH', `/api/bookings/admin/${adminManualRes.data.data._id}/status`, {

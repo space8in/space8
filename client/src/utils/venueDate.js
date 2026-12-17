@@ -15,6 +15,26 @@ export const toVenueYMD = (val = new Date()) => {
 };
 
 /**
+ * Formats any Date/ISO string as HH:mm (24h) in the venue timezone (Asia/Kolkata).
+ */
+export const toVenueTime24 = (val = new Date()) => {
+  const dt = val instanceof Date ? val : new Date(val);
+  if (Number.isNaN(dt.getTime())) return '10:00';
+  const parts = {};
+  for (const part of new Intl.DateTimeFormat('en-US', {
+    timeZone: VENUE_TIMEZONE,
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23'
+  }).formatToParts(dt)) {
+    if (part.type !== 'literal') parts[part.type] = part.value;
+  }
+  const hh = String(Number(parts.hour || 0) % 24).padStart(2, '0');
+  const mm = String(parts.minute || '00').padStart(2, '0');
+  return `${hh}:${mm}`;
+};
+
+/**
  * Formats a booking Date/ISO timestamp as a readable date in the venue timezone.
  */
 export const formatVenueDate = (val, options = { day: 'numeric', month: 'short', year: 'numeric' }) => {

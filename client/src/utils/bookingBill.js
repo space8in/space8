@@ -242,11 +242,6 @@ export const openWhatsAppTicket = (booking, settings = {}) => {
       ? `Refunded (${currency}${booking.refundAmount || booking.totalAmount})`
       : 'Pay After Play (Cash / UPI)';
 
-  const ticketUrl =
-    typeof window !== 'undefined'
-      ? `${window.location.origin}/booking-confirmation/${booking.bookingReference}`
-      : '';
-
   const lines = [
     `*${loungeName} — Booking Ticket & Bill*`,
     `Order ID: *${orderId}*`,
@@ -258,7 +253,6 @@ export const openWhatsAppTicket = (booking, settings = {}) => {
     `Slot: ${startLabel} – ${endLabel} (${totalMins} mins)`,
     `Total: *${currency}${booking.totalAmount}* (${paymentLine})`,
     `Status: ${(booking.bookingStatus || 'confirmed').toUpperCase()}`,
-    ticketUrl ? `Digital Ticket: ${ticketUrl}` : null,
     `Thank you for choosing ${loungeName}!`
   ].filter(Boolean);
 

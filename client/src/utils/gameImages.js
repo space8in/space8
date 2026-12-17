@@ -7,7 +7,6 @@ export const LOCAL_GAME_IMAGES = {
   snooker: '/images/games/snooker.jpg',
   pool: '/images/games/8-ball-pool.jpg',
   ps5: '/images/games/ps5-pod.webp',
-  chess: 'https://images.unsplash.com/photo-1529699211952-734e80c4d42b?auto=format&fit=crop&w=900&q=80',
   massage: 'https://images.unsplash.com/photo-1540555700478-4be289fbecef?auto=format&fit=crop&w=900&q=80'
 };
 
@@ -30,7 +29,6 @@ export const resolveGameImage = (game) => {
 
   // Never render slow inline base64 blobs stored by legacy uploads
   if (!rawCover || rawCover.startsWith('data:image/')) {
-    if (slug.includes('chess') || name.includes('chess')) return LOCAL_GAME_IMAGES.chess;
     if (slug.includes('massage') || name.includes('massage')) return LOCAL_GAME_IMAGES.massage;
     return LOCAL_GAME_IMAGES.pool;
   }

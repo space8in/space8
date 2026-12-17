@@ -11,7 +11,6 @@ Welcome to **Space8**, a modern billiards lounge and entertainment club built fo
 - **Snooker Championship** — Full-sized English snooker tables with tournament-grade cloth and balls.
 - **8-Ball Tournament Pool** — American pool tables built for casual frames and competitive matches.
 - **PS5 Next-Gen Gaming Pods** — Private 4K gaming bays with DualSense wireless setups.
-- **Artisan Chess & Board Games** — Dedicated strategy tables for unhurried play.
 - **Relaxation Lounge** — Zero-gravity massage chairs to unwind between sessions.
 
 ---

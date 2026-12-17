@@ -119,38 +119,6 @@ const initialGamesData = [
     ]
   },
   {
-    name: 'Artisan Chess & Strategy Lounge',
-    slug: 'artisan-chess-lounge',
-    category: 'Board Games',
-    shortDescription: 'Weighted Staunton wooden tournament chess sets with DGT electronic timers in a quiet acoustic nook.',
-    description: 'For lovers of tactical intellectual combat. Enjoy our handcrafted Rosewood and Boxwood triple-weighted chess pieces on maple boards, complete with professional digital clocks, plush leather armchairs, and complimentary specialty tea.',
-    coverImage: 'https://images.unsplash.com/photo-1529699211952-734e80c4d42b?auto=format&fit=crop&w=1200&q=80',
-    galleryImages: [
-      'https://images.unsplash.com/photo-1529699211952-734e80c4d42b?auto=format&fit=crop&w=1200&q=80'
-    ],
-    pricingConfiguration: {
-      basePrice: 50,
-      priceUnit: 'per_hour',
-      peakPrice: null,
-      weekendMultiplier: 1.0
-    },
-    allowedDurations: [30, 60, 90, 120],
-    minimumDuration: 30,
-    maximumDuration: 180,
-    bookingIncrement: 30,
-    isActive: true,
-    isFeatured: false,
-    onlineBookingEnabled: true,
-    bookingRules: [
-      'Maintain conversational volume in the strategy lounge.',
-      'FIDE tournament rules apply for clocked matches.'
-    ],
-    resources: [
-      { name: 'Chess Board 1 (Rosewood Master)', code: 'CHS-01', capacity: 2 },
-      { name: 'Chess Board 2 (Grandmaster Staunton)', code: 'CHS-02', capacity: 2 }
-    ]
-  },
-  {
     name: 'Zero-Gravity Massage Recliner',
     slug: 'zero-gravity-massage-recliner',
     category: 'Wellness & Relaxation',
@@ -259,6 +227,21 @@ const seedDatabase = async () => {
       }
     }
     console.log(`[Seed] Successfully seeded ${initialGamesData.length} games and their resources.`);
+  }
+
+  // Remove deprecated Chess / Artisan Chess & Strategy Lounge if present in database
+  const removedChessGames = await Game.find({
+    $or: [
+      { slug: 'artisan-chess-lounge' },
+      { name: /artisan chess/i },
+      { category: 'Board Games', name: /chess/i }
+    ]
+  }).select('_id');
+  if (removedChessGames.length > 0) {
+    const chessGameIds = removedChessGames.map((g) => g._id);
+    await Resource.deleteMany({ gameId: { $in: chessGameIds } });
+    await Game.deleteMany({ _id: { $in: chessGameIds } });
+    console.log(`[Seed] Removed ${removedChessGames.length} deprecated chess game(s) and resources.`);
   }
 
   // 3. Seed Business Hours (7 Days)

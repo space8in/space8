@@ -15,6 +15,7 @@ import LatestBookingCard from '../../components/booking/LatestBookingCard';
 import ActiveTableTimersDesk from '../../components/admin/ActiveTableTimersDesk';
 import {
   toVenueYMD,
+  toVenueTime24,
   formatVenueDate,
   formatVenueTime,
   formatVenueDateTime,
@@ -76,7 +77,7 @@ const AdminBookings = () => {
     gameId: '',
     resourceId: 'auto',
     date: toVenueYMD(new Date()),
-    time: '14:00',
+    time: toVenueTime24(new Date()),
     durationMinutes: 60,
     totalAmount: '',
     bookingStatus: 'confirmed',
@@ -428,7 +429,7 @@ const AdminBookings = () => {
       gameId: firstGameId,
       resourceId: 'auto',
       date: toVenueYMD(new Date()),
-      time: '14:00',
+      time: toVenueTime24(new Date()),
       durationMinutes: 60,
       totalAmount: '',
       bookingStatus: 'confirmed',
@@ -1105,10 +1106,9 @@ const AdminBookings = () => {
                         />
                       </div>
                       <div className="form-group mb-0">
-                        <label className="form-label">Phone *</label>
+                        <label className="form-label">Phone (Optional)</label>
                         <input
                           type="tel"
-                          required
                           placeholder="+91 98765 43210"
                           value={manualForm.customerPhone}
                           onChange={(e) => setManualForm({ ...manualForm, customerPhone: e.target.value })}
