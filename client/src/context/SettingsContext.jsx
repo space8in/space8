@@ -1,25 +1,49 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import api from '../services/api';
+import { prefetchCatalog } from '../services/gameService';
 
 const SettingsContext = createContext();
+const SETTINGS_CACHE_KEY = 'space8_settings_cache_v1';
+
+const readCachedSettings = () => {
+  try {
+    const raw = localStorage.getItem(SETTINGS_CACHE_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+};
 
 export const SettingsProvider = ({ children }) => {
-  const [settings, setSettings] = useState(null);
-  const [businessHours, setBusinessHours] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const initialCache = readCachedSettings();
+  const [settings, setSettings] = useState(initialCache?.settings || null);
+  const [businessHours, setBusinessHours] = useState(initialCache?.businessHours || []);
+  const [loading, setLoading] = useState(!initialCache?.settings);
 
   const fetchSettings = async () => {
     try {
       const [settingsRes, hoursRes] = await Promise.all([
-        api.get('/site-settings', { params: { _t: Date.now() } }),
-        api.get('/business-hours', { params: { _t: Date.now() } })
+        api.get('/site-settings'),
+        api.get('/business-hours')
       ]);
 
-      if (settingsRes.data.success) {
-        setSettings(settingsRes.data.data);
+      const nextSettings = settingsRes.data.success ? settingsRes.data.data : null;
+      const nextHours = hoursRes.data.success ? (hoursRes.data.hours || []) : [];
+
+      if (nextSettings) {
+        setSettings(nextSettings);
       }
       if (hoursRes.data.success) {
-        setBusinessHours(hoursRes.data.hours || []);
+        setBusinessHours(nextHours);
+      }
+
+      try {
+        localStorage.setItem(
+          SETTINGS_CACHE_KEY,
+          JSON.stringify({ settings: nextSettings || settings, businessHours: nextHours })
+        );
+      } catch {
+        // Ignore quota errors
       }
     } catch (err) {
       console.error('Failed to load site settings:', err);
@@ -30,6 +54,7 @@ export const SettingsProvider = ({ children }) => {
 
   useEffect(() => {
     fetchSettings();
+    prefetchCatalog();
   }, []);
 
   useEffect(() => {

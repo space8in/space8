@@ -1,14 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { getGames } from '../services/gameService';
+import { getGames, getCachedGames } from '../services/gameService';
 import { useSettings } from '../context/SettingsContext';
 import { ArrowRight, Search } from 'lucide-react';
 
 const Games = () => {
   const { currencySymbol } = useSettings();
   const navigate = useNavigate();
-  const [games, setGames] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const initialCached = getCachedGames();
+  const [games, setGames] = useState(initialCached);
+  const [loading, setLoading] = useState(initialCached.length === 0);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
 
@@ -21,7 +22,13 @@ const Games = () => {
   ];
 
   const fetchGamesList = async () => {
-    setLoading(true);
+    const cachedMatch = getCachedGames({ category: selectedCategory, search: searchTerm });
+    if (cachedMatch.length > 0) {
+      setGames(cachedMatch);
+      setLoading(false);
+    } else if (games.length === 0) {
+      setLoading(true);
+    }
     try {
       const params = {};
       if (selectedCategory !== 'All') params.category = selectedCategory;

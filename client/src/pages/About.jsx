@@ -62,7 +62,7 @@ const About = () => {
 
           <div className="card p-2 border-gold">
             <img
-              src="https://images.unsplash.com/photo-1544919982-b61976f0ba43?auto=format&fit=crop&w=1200&q=85"
+              src="/images/games/8-ball-pool.jpg"
               alt={`${loungeName} American Billiards Table`}
               className="rounded-lg shadow-lg w-full"
             />

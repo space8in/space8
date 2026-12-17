@@ -43,16 +43,6 @@ const STAFF_PERMISSIONS = [
     description: 'Create and manage promotional coupon codes.'
   },
   {
-    key: 'content',
-    label: 'Website Content',
-    description: 'Update public website hero, about, and contact content.'
-  },
-  {
-    key: 'gallery',
-    label: 'Photo Gallery',
-    description: 'Upload and manage lounge gallery images.'
-  },
-  {
     key: 'notifications',
     label: 'Notifications',
     description: 'View email notification triggers and run alert tests.'

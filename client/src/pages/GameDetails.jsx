@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { getGameBySlug } from '../services/gameService';
+import { getGameBySlug, getCachedGameBySlug } from '../services/gameService';
 import { useSettings } from '../context/SettingsContext';
 import {
   CalendarCheck,
@@ -15,14 +15,23 @@ import {
 const GameDetails = () => {
   const { slug } = useParams();
   const { currencySymbol } = useSettings();
-  const [game, setGame] = useState(null);
-  const [activeImage, setActiveImage] = useState('');
-  const [loading, setLoading] = useState(true);
+  const cachedInitial = getCachedGameBySlug(slug);
+  const [game, setGame] = useState(cachedInitial);
+  const [activeImage, setActiveImage] = useState(cachedInitial?.coverImage || '');
+  const [loading, setLoading] = useState(!cachedInitial);
   const [error, setError] = useState(null);
 
   useEffect(() => {
-    const fetchDetails = async () => {
+    const cached = getCachedGameBySlug(slug);
+    if (cached) {
+      setGame(cached);
+      setActiveImage(cached.coverImage || '');
+      setLoading(false);
+    } else {
       setLoading(true);
+    }
+
+    const fetchDetails = async () => {
       try {
         const res = await getGameBySlug(slug);
         if (res.success) {

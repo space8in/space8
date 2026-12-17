@@ -16,11 +16,10 @@ const initialGamesData = [
     category: 'Snooker & Pool',
     shortDescription: 'Tournament-grade 12ft English snooker tables fitted with West of England Strachan 6811 tournament cloth and tournament Aramith balls.',
     description: 'Immerse yourself in the classic elegance of championship snooker. Our tables are precision-leveled on 5-piece Italian slate, equipped with professional overhead warm luminaire lights, steel block cushions, and precision cues for an authentic masterclass experience. Perfect for single frames, practice routines, or competitive matches.',
-    coverImage: 'https://images.unsplash.com/photo-1575361204480-aadea25e6e68?auto=format&fit=crop&w=1200&q=80',
+    coverImage: '/images/games/snooker.jpg',
     galleryImages: [
-      'https://images.unsplash.com/photo-1575361204480-aadea25e6e68?auto=format&fit=crop&w=1200&q=80',
-      'https://images.unsplash.com/photo-1544919982-b61976f0ba43?auto=format&fit=crop&w=1200&q=80',
-      'https://images.unsplash.com/photo-1578328819058-b69f3a3b0f6b?auto=format&fit=crop&w=1200&q=80'
+      '/images/games/snooker.jpg',
+      '/images/games/8-ball-pool.jpg'
     ],
     pricingConfiguration: {
       basePrice: 250,
@@ -54,10 +53,10 @@ const initialGamesData = [
     category: 'Snooker & Pool',
     shortDescription: '9ft American Brunswick tournament pool tables with fast Simonis 860 cloth and responsive Artemis drop pockets.',
     description: 'Fast-paced, vibrant, and thrilling. Our 9-foot slate pool tables offer lightning action for 8-ball, 9-ball, and straight pool matches. Enjoy ergonomic cue racks, magnetic ball return, and ambient lounge sound as you challenge friends or hone your bank shots.',
-    coverImage: 'https://images.unsplash.com/photo-1544919982-b61976f0ba43?auto=format&fit=crop&w=1200&q=80',
+    coverImage: '/images/games/8-ball-pool.jpg',
     galleryImages: [
-      'https://images.unsplash.com/photo-1544919982-b61976f0ba43?auto=format&fit=crop&w=1200&q=80',
-      'https://images.unsplash.com/photo-1578328819058-b69f3a3b0f6b?auto=format&fit=crop&w=1200&q=80'
+      '/images/games/8-ball-pool.jpg',
+      '/images/games/snooker.jpg'
     ],
     pricingConfiguration: {
       basePrice: 150,
@@ -91,10 +90,9 @@ const initialGamesData = [
     category: 'Console Gaming',
     shortDescription: 'Dedicated private gaming stations with PlayStation 5 consoles, 4K 120Hz OLED monitors, and premium DualSense controllers.',
     description: 'Level up your gaming experience. Access our extensive digital game library featuring EA FC 26, NBA 2K26, Mortal Kombat 1, Tekken 8, Gran Turismo 7, and Call of Duty on ultra-responsive displays with comfortable executive gaming armchairs.',
-    coverImage: 'https://images.unsplash.com/photo-1606813907291-d86efa9b94db?auto=format&fit=crop&w=1200&q=80',
+    coverImage: '/images/games/ps5-pod.webp',
     galleryImages: [
-      'https://images.unsplash.com/photo-1606813907291-d86efa9b94db?auto=format&fit=crop&w=1200&q=80',
-      'https://images.unsplash.com/photo-1550745165-9bc0b252726f?auto=format&fit=crop&w=1200&q=80'
+      '/images/games/ps5-pod.webp'
     ],
     pricingConfiguration: {
       basePrice: 100,
@@ -398,11 +396,44 @@ const seedDatabase = async () => {
   console.log('[Seed] Database initialization complete!');
 };
 
+/**
+ * Ensure built-in game images point to lightweight local static assets and strip any slow base64 blobs
+ * that may have been persisted in MongoDB previously.
+ */
+const syncBuiltInGameAssets = async () => {
+  const staticMap = {
+    'snooker-championship': {
+      coverImage: '/images/games/snooker.jpg',
+      galleryImages: ['/images/games/snooker.jpg', '/images/games/8-ball-pool.jpg']
+    },
+    '8-ball-tournament-pool': {
+      coverImage: '/images/games/8-ball-pool.jpg',
+      galleryImages: ['/images/games/8-ball-pool.jpg', '/images/games/snooker.jpg']
+    },
+    'ps5-gaming-pod': {
+      coverImage: '/images/games/ps5-pod.webp',
+      galleryImages: ['/images/games/ps5-pod.webp']
+    }
+  };
+
+  for (const [slug, assets] of Object.entries(staticMap)) {
+    await Game.updateOne({ slug }, { $set: assets });
+  }
+
+  // Strip any slow inline base64 data URIs on other custom games
+  await Game.updateMany(
+    { coverImage: { $regex: /^data:image\//i } },
+    { $set: { coverImage: '/images/games/8-ball-pool.jpg' } }
+  );
+};
+
 const autoSeedIfEmpty = async () => {
   const gamesCount = await Game.countDocuments();
   if (gamesCount === 0) {
     console.log('[AutoSeed] Empty database detected. Running automatic initial setup...');
     await seedDatabase();
+  } else {
+    await syncBuiltInGameAssets();
   }
 };
 
@@ -423,5 +454,5 @@ if (require.main === module) {
   })();
 }
 
-module.exports = { seedDatabase, autoSeedIfEmpty };
+module.exports = { seedDatabase, autoSeedIfEmpty, syncBuiltInGameAssets };
 

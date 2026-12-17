@@ -54,17 +54,27 @@ const getGames = async (req, res, next) => {
       sortOption = { name: 1 };
     }
 
-    const games = await Game.find(query).sort(sortOption);
+    const games = await Game.find(query)
+      .select('-description -galleryImages -__v')
+      .sort(sortOption)
+      .lean();
 
     // Get count of available resources per game
     const gameIds = games.map(g => g._id);
-    const resources = await Resource.find({ gameId: { $in: gameIds }, isActive: true });
+    const resources = await Resource.find({ gameId: { $in: gameIds }, isActive: true })
+      .select('gameId')
+      .lean();
 
-    const gamesWithResourceCount = games.map(game => {
-      const gameObj = game.toObject();
-      gameObj.resourceCount = resources.filter(r => r.gameId.toString() === game._id.toString()).length;
-      return gameObj;
-    });
+    const resourceCountByGame = new Map();
+    for (const r of resources) {
+      const key = r.gameId.toString();
+      resourceCountByGame.set(key, (resourceCountByGame.get(key) || 0) + 1);
+    }
+
+    const gamesWithResourceCount = games.map((game) => ({
+      ...game,
+      resourceCount: resourceCountByGame.get(game._id.toString()) || 0
+    }));
 
     res.json({
       success: true,
@@ -163,13 +173,20 @@ const createGame = async (req, res, next) => {
       ? slug.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-')
       : name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-');
 
+    // Prevent storing slow inline base64 image blobs inside MongoDB Game documents
+    const rawCover = String(coverImage || '').trim();
+    const safeCoverImage =
+      rawCover && !rawCover.startsWith('data:image/')
+        ? rawCover
+        : '/images/games/8-ball-pool.jpg';
+
     const game = await Game.create({
       name: name.trim(),
       slug: cleanSlug,
       category: category.trim(),
       shortDescription,
       description,
-      coverImage,
+      coverImage: safeCoverImage,
       galleryImages: galleryImages || [],
       pricingConfiguration: {
         basePrice: Number(pricingConfiguration?.basePrice) || 100,
@@ -242,6 +259,9 @@ const updateGame = async (req, res, next) => {
     }
 
     const safeUpdates = pickAllowed(req.body, GAME_UPDATABLE_FIELDS);
+    if (safeUpdates.coverImage && String(safeUpdates.coverImage).startsWith('data:image/')) {
+      delete safeUpdates.coverImage;
+    }
     if (safeUpdates.slug) {
       safeUpdates.slug = safeUpdates.slug.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-');
     }

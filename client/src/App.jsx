@@ -35,8 +35,6 @@ import AdminHours from './pages/admin/AdminHours';
 import AdminCustomers from './pages/admin/AdminCustomers';
 import AdminStaff from './pages/admin/AdminStaff';
 import AdminOffers from './pages/admin/AdminOffers';
-import AdminContent from './pages/admin/AdminContent';
-import AdminGallery from './pages/admin/AdminGallery';
 import AdminNotifications from './pages/admin/AdminNotifications';
 import AdminSettings from './pages/admin/AdminSettings';
 
@@ -66,8 +64,6 @@ const PERMISSION_ROUTE_MAP = {
   hours: '/admin/hours',
   customers: '/admin/customers',
   offers: '/admin/offers',
-  content: '/admin/content',
-  gallery: '/admin/gallery',
   notifications: '/admin/notifications'
 };
 
@@ -265,19 +261,11 @@ function App() {
           />
           <Route
             path="content"
-            element={
-              <OperationsRoute requiredPermission="content">
-                <AdminContent />
-              </OperationsRoute>
-            }
+            element={<Navigate to="/admin" replace />}
           />
           <Route
             path="gallery"
-            element={
-              <OperationsRoute requiredPermission="gallery">
-                <AdminGallery />
-              </OperationsRoute>
-            }
+            element={<Navigate to="/admin" replace />}
           />
           <Route
             path="notifications"

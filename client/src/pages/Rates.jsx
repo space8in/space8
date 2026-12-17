@@ -1,18 +1,19 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { getRates } from '../services/adminService';
+import { getPublicRatesCached, getCachedRates } from '../services/gameService';
 import { useSettings } from '../context/SettingsContext';
 import { DollarSign, Clock, ShieldCheck, CalendarCheck, HelpCircle } from 'lucide-react';
 
 const Rates = () => {
   const { currencySymbol, settings } = useSettings();
-  const [ratesData, setRatesData] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const initialRates = getCachedRates();
+  const [ratesData, setRatesData] = useState(initialRates);
+  const [loading, setLoading] = useState(initialRates.length === 0);
 
   useEffect(() => {
     const fetchRates = async () => {
       try {
-        const res = await getRates();
+        const res = await getPublicRatesCached();
         if (res.success) {
           setRatesData(res.rates || []);
         }

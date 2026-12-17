@@ -3,6 +3,7 @@ import { getRates, updateGameRate } from '../../services/adminService';
 import { useSettings } from '../../context/SettingsContext';
 import { DollarSign, Save, Edit2, ShieldAlert } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { invalidateGamesCache } from '../../services/gameService';
 
 const AdminRates = () => {
   const { currencySymbol } = useSettings();
@@ -57,6 +58,7 @@ const AdminRates = () => {
       const res = await updateGameRate(gameId, payload);
       if (res.success) {
         toast.success(res.message);
+        invalidateGamesCache();
         setEditingId(null);
         fetchRatesList();
       }

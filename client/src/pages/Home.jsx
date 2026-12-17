@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useSettings } from '../context/SettingsContext';
-import { getGames } from '../services/gameService';
+import { getGames, getCachedGames } from '../services/gameService';
 import { ArrowRight } from 'lucide-react';
 
 const TAGLINES = [
@@ -14,7 +14,9 @@ const TAGLINES = [
 const Home = () => {
   const { settings, currencySymbol } = useSettings();
   const navigate = useNavigate();
-  const [games, setGames] = useState([]);
+  const [games, setGames] = useState(() =>
+    getCachedGames().filter((g) => g.isActive !== false)
+  );
   const [activeIndex, setActiveIndex] = useState(0);
 
   // Interactive 3D Hold-and-Drag State
@@ -46,26 +48,23 @@ const Home = () => {
       : [
           {
             _id: 'fallback-1',
-            name: '8-Ball American Pool',
-            category: 'American Billiards',
-            coverImage:
-              'https://images.unsplash.com/photo-1544919982-b61976f0ba43?auto=format&fit=crop&w=1000&q=85',
+            name: '8-Ball Tournament Pool',
+            category: 'Snooker & Pool',
+            coverImage: '/images/games/8-ball-pool.jpg',
             pricingConfiguration: { basePrice: 150, priceUnit: 'per_hour' }
           },
           {
             _id: 'fallback-2',
-            name: 'Championship Snooker',
+            name: 'Snooker Championship',
             category: 'Snooker & Pool',
-            coverImage:
-              'https://images.unsplash.com/photo-1575361204480-aadea25e6e68?auto=format&fit=crop&w=1000&q=85',
+            coverImage: '/images/games/snooker.jpg',
             pricingConfiguration: { basePrice: 250, priceUnit: 'per_hour' }
           },
           {
             _id: 'fallback-3',
-            name: 'PS5 Gaming Pods',
+            name: 'PS5 Next-Gen Gaming Pod',
             category: 'Console Gaming',
-            coverImage:
-              'https://images.unsplash.com/photo-1606144042614-b2417e99c4e3?auto=format&fit=crop&w=1000&q=85',
+            coverImage: '/images/games/ps5-pod.webp',
             pricingConfiguration: { basePrice: 100, priceUnit: 'per_hour' }
           }
         ];

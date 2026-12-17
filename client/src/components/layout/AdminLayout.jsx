@@ -15,8 +15,6 @@ import {
   Users,
   UserCog,
   Tag,
-  FileText,
-  Image,
   Bell,
   Settings,
   LogOut,
@@ -51,8 +49,6 @@ const AdminLayout = () => {
     { to: '/admin/customers', label: 'Customer Directory', icon: Users, permission: 'customers' },
     { to: '/admin/staff', label: 'Staff & Permissions', icon: UserCog, adminOnly: true },
     { to: '/admin/offers', label: 'Offers & Promos', icon: Tag, permission: 'offers' },
-    { to: '/admin/content', label: 'Website Content', icon: FileText, permission: 'content' },
-    { to: '/admin/gallery', label: 'Photo Gallery', icon: Image, permission: 'gallery' },
     { to: '/admin/notifications', label: 'Notifications', icon: Bell, permission: 'notifications' },
     { to: '/admin/settings', label: 'Lounge Settings', icon: Settings, adminOnly: true }
   ];

@@ -31,7 +31,7 @@ const gameSchema = new mongoose.Schema(
     },
     coverImage: {
       type: String,
-      required: [true, 'Cover image URL is required']
+      default: '/images/games/8-ball-pool.jpg'
     },
     galleryImages: {
       type: [String],

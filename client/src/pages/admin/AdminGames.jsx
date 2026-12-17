@@ -20,7 +20,7 @@ import {
   DollarSign
 } from 'lucide-react';
 import toast from 'react-hot-toast';
-import ImagePickerField from '../../components/common/ImagePickerField';
+import { invalidateGamesCache } from '../../services/gameService';
 
 const AdminGames = () => {
   const { currencySymbol } = useSettings();
@@ -78,7 +78,7 @@ const AdminGames = () => {
       category: 'Snooker & Pool',
       shortDescription: '',
       description: '',
-      coverImage: 'https://images.unsplash.com/photo-1544919982-b61976f0ba43?auto=format&fit=crop&w=1200&q=80',
+      coverImage: '/images/games/8-ball-pool.jpg',
       basePrice: 150,
       priceUnit: 'per_hour',
       peakPrice: '',
@@ -125,6 +125,7 @@ const AdminGames = () => {
       const res = await toggleAdminGameStatus(gameId);
       if (res.success) {
         toast.success(res.message);
+        invalidateGamesCache();
         fetchGames();
       }
     } catch (err) {
@@ -142,6 +143,7 @@ const AdminGames = () => {
       const res = await deleteAdminGame(game._id);
       if (res.success) {
         toast.success(res.message);
+        invalidateGamesCache();
         fetchGames();
       }
     } catch (err) {
@@ -196,6 +198,7 @@ const AdminGames = () => {
       }
 
       setShowModal(false);
+      invalidateGamesCache();
       fetchGames();
     } catch (err) {
       toast.error(err.response?.data?.message || 'Error saving game specifications.');
@@ -373,7 +376,6 @@ const AdminGames = () => {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 md-grid-cols-2 gap-4">
                   <div className="form-group">
                     <label className="form-label">Category *</label>
                     <select
@@ -388,15 +390,6 @@ const AdminGames = () => {
                       <option value="Arcade & Darts">Arcade & Darts</option>
                     </select>
                   </div>
-
-                  <ImagePickerField
-                    label="Cover Image (URL or Import from Device) *"
-                    required={true}
-                    placeholder="https://images.unsplash.com/... or click Import"
-                    value={formData.coverImage}
-                    onChange={(url) => setFormData({ ...formData, coverImage: url })}
-                  />
-                </div>
 
                 <div className="grid grid-cols-1 md-grid-cols-3 gap-4">
                   <div className="form-group">

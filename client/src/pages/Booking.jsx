@@ -5,7 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { useSettings } from '../context/SettingsContext';
 import { useSessionTimer } from '../context/SessionTimerContext';
 import { saveGuestBookingRef } from '../utils/guestBookingsStorage';
-import { getGames } from '../services/gameService';
+import { getGames, getCachedGames } from '../services/gameService';
 import {
   getAvailability,
   calculatePrice,
@@ -69,15 +69,27 @@ const Booking = () => {
   const { currencySymbol } = useSettings();
   const { refreshSessions } = useSessionTimer();
 
-  const [currentStep, setCurrentStep] = useState(1);
-  const [games, setGames] = useState([]);
-  const [loadingGames, setLoadingGames] = useState(true);
+  const initialOnlineGames = getCachedGames().filter((g) => g.onlineBookingEnabled);
+  const preselectedGameId = searchParams.get('gameId');
+  const initialSelectedGame = preselectedGameId
+    ? initialOnlineGames.find((g) => g._id === preselectedGameId) || null
+    : null;
+
+  const [currentStep, setCurrentStep] = useState(initialSelectedGame ? 2 : 1);
+  const [games, setGames] = useState(initialOnlineGames);
+  const [loadingGames, setLoadingGames] = useState(initialOnlineGames.length === 0);
 
   // Selected Booking State
-  const [selectedGame, setSelectedGame] = useState(null);
+  const [selectedGame, setSelectedGame] = useState(initialSelectedGame);
   const [selectedResource, setSelectedResource] = useState('auto');
   const [selectedDate, setSelectedDate] = useState(() => formatLocalYMD(new Date()));
-  const [selectedDuration, setSelectedDuration] = useState(null);
+  const [selectedDuration, setSelectedDuration] = useState(() => {
+    if (!initialSelectedGame) return null;
+    return Array.isArray(initialSelectedGame.allowedDurations) &&
+      initialSelectedGame.allowedDurations.length > 0
+      ? initialSelectedGame.allowedDurations[0]
+      : initialSelectedGame.minimumDuration || 60;
+  });
   const [selectedSlot, setSelectedSlot] = useState(null);
 
   // Availability State
@@ -121,7 +133,11 @@ const Booking = () => {
           if (preselectedId) {
             const found = activeOnline.find((g) => g._id === preselectedId);
             if (found) {
-              handleSelectGame(found);
+              setSelectedGame((prev) => {
+                if (prev && prev._id === found._id) return found;
+                handleSelectGame(found);
+                return found;
+              });
             }
           }
         }

@@ -851,8 +851,37 @@ const runE2E = async () => {
     }
     console.log('  ✅ 27. Security audit verified (NoSQL defense, XSS stripping, RBAC, strict CORS, Helmet CSP, hash isolation)');
 
+    // 28. Static Local Images for PS5, 8-Ball Pool & Snooker + Base64 Blob Rejection
+    const updatedCatalog = await request('GET', '/api/games');
+    const ps5Game = updatedCatalog.data.data?.find((g) => g.slug === 'ps5-gaming-pod');
+    const pool8Game = updatedCatalog.data.data?.find((g) => g.slug === '8-ball-tournament-pool');
+    const snookerCatalogGame = updatedCatalog.data.data?.find((g) => g.slug === 'snooker-championship');
+    if (
+      ps5Game?.coverImage !== '/images/games/ps5-pod.webp' ||
+      pool8Game?.coverImage !== '/images/games/8-ball-pool.jpg' ||
+      snookerCatalogGame?.coverImage !== '/images/games/snooker.jpg'
+    ) {
+      throw new Error(`Expected static local game images, got: PS5=${ps5Game?.coverImage}, Pool=${pool8Game?.coverImage}, Snooker=${snookerCatalogGame?.coverImage}`);
+    }
+
+    // Attempt to save base64 blob into game coverImage must be ignored/stripped cleanly
+    const blobGameRes = await request('POST', '/api/games/admin', {
+      name: 'Fast Asset Game',
+      slug: 'fast-asset-game',
+      category: 'Board Games',
+      shortDescription: 'Fast loading board game',
+      description: 'Board game description',
+      coverImage: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+      pricingConfiguration: { basePrice: 80, priceUnit: 'per_hour' }
+    }, adminToken);
+    if (blobGameRes.status !== 201 || String(blobGameRes.data.data?.coverImage || '').startsWith('data:image/')) {
+      throw new Error(`Base64 image blob was stored into MongoDB! Got: ${JSON.stringify(blobGameRes.data)}`);
+    }
+    await Game.deleteOne({ _id: blobGameRes.data.data._id });
+    console.log('  ✅ 28. Static local images (PS5, 8-Ball Pool, Snooker) & MongoDB base64 blob blocking verified');
+
     console.log('\n======================================================');
-    console.log('🎉 ALL 27 END-TO-END INTEGRATION SCENARIOS PASSED 100%');
+    console.log('🎉 ALL 28 END-TO-END INTEGRATION SCENARIOS PASSED 100%');
     console.log('======================================================\n');
 
     server.close();
