@@ -1,6 +1,14 @@
-// Space8 - Desktop & Pop Notification Helper
+// Space8 - Desktop & Pop Notification Helper (Strictly Admin / Staff operations accounts)
+let operationsNotificationsAllowed = false;
+
+export const setOperationsNotificationsAllowed = (allowed) => {
+  operationsNotificationsAllowed = Boolean(allowed);
+};
 
 export const requestNotificationPermission = async () => {
+  if (!operationsNotificationsAllowed) {
+    return 'denied';
+  }
   if (!('Notification' in window)) {
     return 'unsupported';
   }
@@ -17,6 +25,7 @@ export const requestNotificationPermission = async () => {
 };
 
 export const sendDesktopPopNotification = (title, body, tag = 'space8-timer') => {
+  if (!operationsNotificationsAllowed) return;
   if (!('Notification' in window)) return;
   if (Notification.permission !== 'granted') return;
 

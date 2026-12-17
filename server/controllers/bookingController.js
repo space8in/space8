@@ -763,7 +763,14 @@ const getAdminBookings = async (req, res, next) => {
     }
 
     if (paymentStatus && paymentStatus !== 'all' && req.user.role === 'admin') {
-      query.paymentStatus = paymentStatus;
+      if (paymentStatus === 'pending_payment') {
+        query.paymentStatus = { $in: ['unpaid', 'pending', 'partially_paid'] };
+        if (!status || status === 'all') {
+          query.bookingStatus = { $nin: ['cancelled', 'no_show'] };
+        }
+      } else {
+        query.paymentStatus = paymentStatus;
+      }
     }
 
     if (gameId && gameId !== 'all') {
@@ -1341,7 +1348,8 @@ const getActiveSessions = async (req, res, next) => {
           { sessionStatus: 'in_progress' },
           {
             bookingStatus: 'completed',
-            sessionCompletedAt: { $gte: recentClosedThreshold }
+            sessionCompletedAt: { $gte: recentClosedThreshold },
+            paymentStatus: { $ne: 'paid' }
           }
         ]
       };
@@ -1366,7 +1374,8 @@ const getActiveSessions = async (req, res, next) => {
           },
           {
             bookingStatus: 'completed',
-            sessionCompletedAt: { $gte: recentClosedThreshold }
+            sessionCompletedAt: { $gte: recentClosedThreshold },
+            paymentStatus: { $ne: 'paid' }
           }
         ]
       };

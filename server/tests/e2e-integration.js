@@ -777,10 +777,46 @@ const runE2E = async () => {
       throw new Error(`Custom +30m extra charge or paid->partially_paid balance transition failed: ${JSON.stringify(adminExt30.data)}`);
     }
 
+    // Complete session while payment is still pending (partially_paid) -> appears in pending_payment filter & active-sessions queue
+    const closedPendingRes = await request('PATCH', `/api/bookings/${endedTestBooking._id}/session/complete`, null, adminToken);
+    if (!closedPendingRes.ok) {
+      throw new Error(`Failed closing test session: ${JSON.stringify(closedPendingRes.data)}`);
+    }
+    const pendingPayListRes = await request('GET', '/api/bookings/admin/list?paymentStatus=pending_payment', null, adminToken);
+    const hasEndedInPending = pendingPayListRes.data.data?.some((b) => b._id === endedTestBooking._id.toString());
+    if (!pendingPayListRes.ok || !hasEndedInPending) {
+      throw new Error('Pending payment filter did not return partially_paid booking!');
+    }
+    const deskBeforeCollect = await request('GET', '/api/bookings/active-sessions', null, adminToken);
+    const stillVisibleBeforePay = deskBeforeCollect.data.data?.some((s) => s._id === endedTestBooking._id.toString());
+    if (!stillVisibleBeforePay) {
+      throw new Error('Time Closed unpaid/partial booking should remain in active-sessions for payment collection!');
+    }
+
+    // Admin collects remaining balance on Time Closed booking -> immediately removed from active-sessions & pending_payment list
+    const collectClosedRes = await request(
+      'PATCH',
+      `/api/bookings/admin/${endedTestBooking._id}/status`,
+      { paymentStatus: 'paid', paymentMode: 'cash', amountReceived: 503 },
+      adminToken
+    );
+    if (!collectClosedRes.ok || collectClosedRes.data.data?.paymentStatus !== 'paid') {
+      throw new Error(`Failed collecting payment on closed session: ${JSON.stringify(collectClosedRes.data)}`);
+    }
+    const deskAfterCollect = await request('GET', '/api/bookings/active-sessions', null, adminToken);
+    const stillVisibleAfterPay = deskAfterCollect.data.data?.some((s) => s._id === endedTestBooking._id.toString());
+    if (stillVisibleAfterPay) {
+      throw new Error('Paid Time Closed booking should be removed from active-sessions!');
+    }
+    const pendingPayListAfter = await request('GET', '/api/bookings/admin/list?paymentStatus=pending_payment', null, adminToken);
+    if (pendingPayListAfter.data.data?.some((b) => b._id === endedTestBooking._id.toString())) {
+      throw new Error('Paid booking should not remain in pending_payment filter!');
+    }
+
     // Restore game extra rate configuration to unset & clean temp booking
     await request('PUT', `/api/rates/admin/${snookerGame._id}`, { extra15MinPrice: null, extra30MinPrice: null }, adminToken);
     await Booking.deleteOne({ _id: endedTestBooking._id });
-    console.log('  ✅ 23. Time auto-closed on expiry, custom/proportional +15m/+30m extra-time pricing, & staff privacy verified');
+    console.log('  ✅ 23. Time auto-closed on expiry, +15m/+30m extra pricing, closed collect-payment removal, & pending_payment filter verified');
 
     // 24. Upcoming Within 1 Hr Chronological Queue, Playing With Timer, Staff/Admin-Only Start, & Coupon Discount
     const todayBase = new Date();

@@ -270,7 +270,7 @@ const AdminDashboard = () => {
               >
                 <option value="all">All Payment Status</option>
                 <option value="paid">Collected (Paid)</option>
-                <option value="unpaid">Pending (Unpaid)</option>
+                <option value="unpaid">Pending Payment</option>
               </select>
             </div>
           )}

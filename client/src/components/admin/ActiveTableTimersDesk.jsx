@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useSessionTimer } from '../../context/SessionTimerContext';
+import { useAuth } from '../../context/AuthContext';
+import { useSettings } from '../../context/SettingsContext';
 import { playTimeEndedSound } from '../../utils/soundAlert';
 import { requestNotificationPermission } from '../../utils/notificationHelper';
 import { formatVenueDate, formatVenueTime } from '../../utils/venueDate';
@@ -11,11 +13,14 @@ import {
   Volume2,
   BellRing,
   AlertTriangle,
-  RefreshCw
+  RefreshCw,
+  CreditCard
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 
-const ActiveTableTimersDesk = ({ onOpenManualBooking, onSessionUpdated }) => {
+const ActiveTableTimersDesk = ({ onOpenManualBooking, onSessionUpdated, onCollectPayment }) => {
+  const { isAdmin } = useAuth();
+  const { currencySymbol } = useSettings();
   const {
     activeSessions,
     handleStartSession,
@@ -43,6 +48,7 @@ const ActiveTableTimersDesk = ({ onOpenManualBooking, onSessionUpdated }) => {
 
       const isClosed = s.bookingStatus === 'completed' || s.sessionStatus === 'completed';
       if (isClosed) {
+        if (s.paymentStatus === 'paid') return false;
         const closedAtMs = s.sessionCompletedAt
           ? new Date(s.sessionCompletedAt).getTime()
           : s.sessionEndTime
@@ -362,7 +368,7 @@ const ActiveTableTimersDesk = ({ onOpenManualBooking, onSessionUpdated }) => {
                         </div>
                       </div>
 
-                      {!isTimeClosed && (
+                      {!isTimeClosed ? (
                         <button
                           type="button"
                           disabled={isBusy}
@@ -373,6 +379,31 @@ const ActiveTableTimersDesk = ({ onOpenManualBooking, onSessionUpdated }) => {
                           <CheckCircle2 size={12} />
                           <span>{isBusy ? 'Closing...' : 'Close'}</span>
                         </button>
+                      ) : (
+                        isAdmin &&
+                        session.paymentStatus !== 'paid' &&
+                        session.paymentStatus !== 'refunded' &&
+                        onCollectPayment && (
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => onCollectPayment(session)}
+                            className="btn btn-gold btn-xs flex items-center gap-1 font-bold"
+                            title="Collect pending payment & remove from queue"
+                          >
+                            <CreditCard size={12} />
+                            <span>
+                              Collect {currencySymbol}
+                              {Math.max(
+                                0,
+                                Number(session.totalAmount || 0) -
+                                  (session.paymentStatus === 'partially_paid'
+                                    ? Number(session.depositAmount || 0)
+                                    : 0)
+                              )}
+                            </span>
+                          </button>
+                        )
                       )}
                     </>
                   )}

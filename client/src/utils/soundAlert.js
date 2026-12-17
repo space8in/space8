@@ -2,8 +2,17 @@
 // High-priority dual-sequence bell chime for Time Ended & Session Completed notifications
 
 let audioCtx = null;
+let operationsAudioAllowed = false;
+
+export const setOperationsAudioAllowed = (allowed) => {
+  operationsAudioAllowed = Boolean(allowed);
+  if (!operationsAudioAllowed && audioCtx && audioCtx.state === 'running') {
+    audioCtx.suspend().catch(() => {});
+  }
+};
 
 const getAudioContext = () => {
+  if (!operationsAudioAllowed) return null;
   if (!audioCtx) {
     const AudioContextClass = window.AudioContext || window.webkitAudioContext;
     if (AudioContextClass) {
@@ -16,9 +25,10 @@ const getAudioContext = () => {
   return audioCtx;
 };
 
-// Auto-unlock on first user gesture anywhere on the window
+// Auto-unlock on first user gesture ONLY for Admin / Staff operations accounts
 if (typeof window !== 'undefined') {
   const unlockAudio = () => {
+    if (!operationsAudioAllowed) return;
     try {
       const ctx = getAudioContext();
       if (ctx && ctx.state === 'suspended') {
@@ -39,6 +49,7 @@ if (typeof window !== 'undefined') {
  * Uses rich harmonics (E5, G#5, B5, E6) with a gentle reverberation decay.
  */
 export const playTimeEndedSound = () => {
+  if (!operationsAudioAllowed) return;
   try {
     const ctx = getAudioContext();
     if (!ctx) return;
@@ -84,6 +95,7 @@ export const playTimeEndedSound = () => {
  * Plays a crisp celebratory chime when a new user booking arrives for Admin/Staff.
  */
 export const playNewBookingSound = () => {
+  if (!operationsAudioAllowed) return;
   try {
     const ctx = getAudioContext();
     if (!ctx) return;

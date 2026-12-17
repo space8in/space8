@@ -12,9 +12,17 @@ import {
   acknowledgeTimeEnded
 } from '../services/bookingService';
 import { getGuestBookingRefs } from '../utils/guestBookingsStorage';
-import { playTimeEndedSound, playNewBookingSound } from '../utils/soundAlert';
+import {
+  playTimeEndedSound,
+  playNewBookingSound,
+  setOperationsAudioAllowed
+} from '../utils/soundAlert';
 import { formatVenueDate, formatVenueTime } from '../utils/venueDate';
-import { sendDesktopPopNotification, requestNotificationPermission } from '../utils/notificationHelper';
+import {
+  sendDesktopPopNotification,
+  requestNotificationPermission,
+  setOperationsNotificationsAllowed
+} from '../utils/notificationHelper';
 import toast from 'react-hot-toast';
 
 const SessionTimerContext = createContext(null);
@@ -25,6 +33,19 @@ export const SessionTimerProvider = ({ children }) => {
   const isOperationsUser = Boolean(
     isAuthenticated && (user?.role === 'admin' || user?.role === 'staff')
   );
+
+  useEffect(() => {
+    setOperationsAudioAllowed(isOperationsUser);
+    setOperationsNotificationsAllowed(isOperationsUser);
+    if (!isOperationsUser) {
+      alertedBookingsRef.current.clear();
+      seenRecentBookingIdsRef.current = null;
+    }
+    return () => {
+      setOperationsAudioAllowed(false);
+      setOperationsNotificationsAllowed(false);
+    };
+  }, [isOperationsUser]);
   const [activeSessions, setActiveSessions] = useState([]);
   const [latestBooking, setLatestBooking] = useState(null);
   const [loadingSessions, setLoadingSessions] = useState(false);
@@ -123,8 +144,9 @@ export const SessionTimerProvider = ({ children }) => {
         const freshList = sessionsRes.data || [];
         setActiveSessions(freshList);
 
-        // If Staff/Admin added extra time, automatically clear stale expired alerts & refresh modal
+        // If Staff/Admin added extra time OR Admin collected payment on a closed session, clear stale alerts
         const nowMs = Date.now();
+        const activeIds = new Set(freshList.map((s) => s._id));
         const extendedIds = new Set(
           freshList
             .filter((s) => {
@@ -133,10 +155,12 @@ export const SessionTimerProvider = ({ children }) => {
             })
             .map((s) => s._id)
         );
-        if (extendedIds.size > 0) {
-          setExpiredAlerts((prev) => prev.filter((item) => !extendedIds.has(item._id)));
-          setActiveAlertSession((prev) => (prev && extendedIds.has(prev._id) ? null : prev));
-        }
+        const shouldClearAlert = (item) =>
+          extendedIds.has(item._id) ||
+          ((item.bookingStatus === 'completed' || item.sessionStatus === 'completed') &&
+            !activeIds.has(item._id));
+        setExpiredAlerts((prev) => prev.filter((item) => !shouldClearAlert(item)));
+        setActiveAlertSession((prev) => (prev && shouldClearAlert(prev) ? null : prev));
       }
       if (latestRes.success) {
         setLatestBooking(latestRes.data || null);
@@ -311,7 +335,7 @@ export const SessionTimerProvider = ({ children }) => {
       const res = await startSessionTimer(bookingId);
       if (res.success) {
         toast.success('Session timer started! Countdown active.');
-        if (soundEnabled) {
+        if (isOperationsUser && soundEnabled) {
           playTimeEndedSound();
         }
         refreshSessions();
@@ -358,7 +382,7 @@ export const SessionTimerProvider = ({ children }) => {
       const res = await completeSessionTimer(bookingId);
       if (res.success) {
         toast.success('Session marked as completed.');
-        if (soundEnabled) {
+        if (isOperationsUser && soundEnabled) {
           playTimeEndedSound();
         }
         // Immediately remove completed session from live active list and alerts

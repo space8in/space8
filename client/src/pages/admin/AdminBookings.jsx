@@ -45,14 +45,22 @@ import {
   Smartphone,
   ArrowLeft,
   RotateCcw,
-  AlertTriangle
+  AlertTriangle,
+  Hourglass
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 const AdminBookings = () => {
   const { currencySymbol, settings } = useSettings();
   const { isAdmin } = useAuth();
-  const { latestBooking, handleStartSession, handleExtendSession, handleCompleteSession, refreshSessions } = useSessionTimer();
+  const {
+    latestBooking,
+    handleStartSession,
+    handleExtendSession,
+    handleCompleteSession,
+    dismissAlert,
+    refreshSessions
+  } = useSessionTimer();
   const [bookings, setBookings] = useState([]);
   const [games, setGames] = useState([]);
   const [resources, setResources] = useState([]);
@@ -61,6 +69,7 @@ const AdminBookings = () => {
   // Filters & Search
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [paymentFilter, setPaymentFilter] = useState('all');
   const [gameFilter, setGameFilter] = useState('all');
   const [dateFilter, setDateFilter] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
@@ -120,6 +129,7 @@ const AdminBookings = () => {
       };
       if (searchTerm.trim()) params.search = searchTerm.trim();
       if (statusFilter !== 'all') params.status = statusFilter;
+      if (isAdmin && paymentFilter !== 'all') params.paymentStatus = paymentFilter;
       if (gameFilter !== 'all') params.gameId = gameFilter;
       if (dateFilter) params.date = dateFilter;
 
@@ -138,7 +148,7 @@ const AdminBookings = () => {
 
   useEffect(() => {
     fetchBookingsList(false);
-  }, [currentPage, statusFilter, gameFilter, dateFilter]);
+  }, [currentPage, statusFilter, paymentFilter, gameFilter, dateFilter]);
 
   // Silent 3-second auto-refresh so every new booking appears automatically without reloading the page
   useEffect(() => {
@@ -146,7 +156,7 @@ const AdminBookings = () => {
       fetchBookingsList(true);
     }, 3000);
     return () => clearInterval(interval);
-  }, [currentPage, statusFilter, gameFilter, dateFilter, searchTerm]);
+  }, [currentPage, statusFilter, paymentFilter, gameFilter, dateFilter, searchTerm]);
 
   // Load games and resources on mount
   useEffect(() => {
@@ -322,6 +332,7 @@ const AdminBookings = () => {
         toast.success(
           `Payment of ${currencySymbol}${collectAmountReceived} collected via ${collectMode.toUpperCase()}!`
         );
+        dismissAlert(res.data._id);
         setCollectPaymentBooking(null);
         fetchBookingsList();
         refreshSessions();
@@ -495,6 +506,7 @@ const AdminBookings = () => {
       <ActiveTableTimersDesk
         onOpenManualBooking={handleOpenManualModal}
         onSessionUpdated={fetchBookingsList}
+        onCollectPayment={openCollectPaymentModal}
       />
 
       {/* Filter Bar */}
@@ -516,6 +528,38 @@ const AdminBookings = () => {
           </form>
 
           <div className="flex items-center gap-2 flex-wrap w-full lg-w-auto">
+            {isAdmin && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPaymentFilter((prev) => (prev === 'pending_payment' ? 'all' : 'pending_payment'));
+                    setCurrentPage(1);
+                  }}
+                  className={`btn btn-sm flex items-center gap-1.5 ${
+                    paymentFilter === 'pending_payment' ? 'btn-gold font-bold' : 'btn-outline text-warning border-gold/40'
+                  }`}
+                  title="Show only bookings with pending/unpaid/partial payment"
+                >
+                  <Hourglass size={14} />
+                  <span>Pending Payment</span>
+                </button>
+
+                <select
+                  value={paymentFilter}
+                  onChange={(e) => { setPaymentFilter(e.target.value); setCurrentPage(1); }}
+                  className="form-select text-sm flex-1"
+                  style={{ minWidth: '145px', width: 'auto', height: '38px' }}
+                  aria-label="Filter by payment status"
+                >
+                  <option value="all">All Payments</option>
+                  <option value="pending_payment">Pending Payment</option>
+                  <option value="paid">Paid</option>
+                  <option value="refunded">Refunded</option>
+                </select>
+              </>
+            )}
+
             <select
               value={statusFilter}
               onChange={(e) => { setStatusFilter(e.target.value); setCurrentPage(1); }}
