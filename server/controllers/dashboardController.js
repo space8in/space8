@@ -27,8 +27,70 @@ const resolveBookingSource = (b) => {
   return 'website';
 };
 
-const buildFilterClauses = ({ source = 'all', paymentMode = 'all', paymentStatus = 'all', isAdmin = false }) => {
+const parseYMD = (str) => {
+  if (!str || typeof str !== 'string') return null;
+  const match = str.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return null;
+  return { year: Number(match[1]), month: Number(match[2]), day: Number(match[3]) };
+};
+
+const resolveDateRangeMatch = ({ range = 'all', fromDate = '', toDate = '' }) => {
+  const now = new Date();
+  const parts = getVenueDateParts(now);
+  const endOfToday = createVenueDate(parts.year, parts.month, parts.day, 23, 59, 59, 999);
+
+  if (range === 'today') {
+    const start = createVenueDate(parts.year, parts.month, parts.day, 0, 0, 0, 0);
+    return { startAt: { $gte: start, $lte: endOfToday } };
+  }
+  if (range === '7d') {
+    const start = createVenueDate(parts.year, parts.month, parts.day - 6, 0, 0, 0, 0);
+    return { startAt: { $gte: start, $lte: endOfToday } };
+  }
+  if (range === '1m') {
+    const start = createVenueDate(parts.year, parts.month, parts.day - 29, 0, 0, 0, 0);
+    return { startAt: { $gte: start, $lte: endOfToday } };
+  }
+  if (range === '3m') {
+    const start = createVenueDate(parts.year, parts.month, parts.day - 89, 0, 0, 0, 0);
+    return { startAt: { $gte: start, $lte: endOfToday } };
+  }
+
+  const fromParts = parseYMD(fromDate);
+  const toParts = parseYMD(toDate);
+  if (fromParts || toParts || range === 'custom') {
+    let start = fromParts ? createVenueDate(fromParts.year, fromParts.month, fromParts.day, 0, 0, 0, 0) : null;
+    let end = toParts ? createVenueDate(toParts.year, toParts.month, toParts.day, 23, 59, 59, 999) : null;
+    if (start && end && start > end) {
+      const tmp = start;
+      start = createVenueDate(toParts.year, toParts.month, toParts.day, 0, 0, 0, 0);
+      end = createVenueDate(fromParts.year, fromParts.month, fromParts.day, 23, 59, 59, 999);
+    }
+    const rangeClause = {};
+    if (start) rangeClause.$gte = start;
+    if (end) rangeClause.$lte = end;
+    if (Object.keys(rangeClause).length > 0) {
+      return { startAt: rangeClause };
+    }
+  }
+
+  return null;
+};
+
+const buildFilterClauses = ({
+  source = 'all',
+  paymentMode = 'all',
+  paymentStatus = 'all',
+  range = 'all',
+  fromDate = '',
+  toDate = '',
+  isAdmin = false
+}) => {
   const clauses = [];
+  const dateMatch = resolveDateRangeMatch({ range, fromDate, toDate });
+  if (dateMatch) {
+    clauses.push(dateMatch);
+  }
   if (source === 'manual') {
     clauses.push(MANUAL_SOURCE_QUERY);
   } else if (source === 'website') {
@@ -55,7 +117,14 @@ const buildFilterClauses = ({ source = 'all', paymentMode = 'all', paymentStatus
 const getDashboardStats = async (req, res, next) => {
   try {
     const isAdmin = req.user.role === 'admin';
-    const { source = 'all', paymentMode = 'all', paymentStatus = 'all' } = req.query;
+    const {
+      source = 'all',
+      paymentMode = 'all',
+      paymentStatus = 'all',
+      range = 'all',
+      fromDate = '',
+      toDate = ''
+    } = req.query;
 
     const now = new Date();
     const parts = getVenueDateParts(now);
@@ -65,9 +134,33 @@ const getDashboardStats = async (req, res, next) => {
     const startOfMonth = createVenueDate(parts.year, parts.month, 1, 0, 0, 0, 0);
     const endOfMonth = createVenueDate(parts.year, parts.month + 1, 0, 23, 59, 59, 999);
 
-    const baseFilterMatch = buildFilterClauses({ source, paymentMode, paymentStatus, isAdmin });
-    const sourceOnlyMatch = buildFilterClauses({ source, paymentMode: 'all', paymentStatus: 'all', isAdmin });
-    const modeOnlyMatch = buildFilterClauses({ source: 'all', paymentMode, paymentStatus, isAdmin });
+    const baseFilterMatch = buildFilterClauses({
+      source,
+      paymentMode,
+      paymentStatus,
+      range,
+      fromDate,
+      toDate,
+      isAdmin
+    });
+    const sourceOnlyMatch = buildFilterClauses({
+      source,
+      paymentMode: 'all',
+      paymentStatus: 'all',
+      range,
+      fromDate,
+      toDate,
+      isAdmin
+    });
+    const modeOnlyMatch = buildFilterClauses({
+      source: 'all',
+      paymentMode,
+      paymentStatus,
+      range,
+      fromDate,
+      toDate,
+      isAdmin
+    });
 
     const mergeMatch = (a, b) => {
       const hasA = a && Object.keys(a).length > 0;
@@ -117,6 +210,7 @@ const getDashboardStats = async (req, res, next) => {
 
     const [
       totalBookingsToday,
+      periodBookingsCount,
       upcomingBookings,
       pendingBookings,
       confirmedBookings,
@@ -130,10 +224,12 @@ const getDashboardStats = async (req, res, next) => {
       websiteBookingsCount,
       todayRevenueAgg,
       monthRevenueAgg,
+      periodRevenueAgg,
       filteredCollectionsAgg,
       modeSplitAgg
     ] = await Promise.all([
       Booking.countDocuments(mergeMatch({ startAt: { $gte: startOfToday, $lte: endOfToday } }, baseFilterMatch)),
+      Booking.countDocuments(mergeMatch({ bookingStatus: { $ne: 'cancelled' } }, baseFilterMatch)),
       Booking.countDocuments(mergeMatch({ startAt: { $gt: now }, bookingStatus: 'confirmed' }, baseFilterMatch)),
       Booking.countDocuments(mergeMatch({ bookingStatus: 'pending' }, baseFilterMatch)),
       Booking.countDocuments(mergeMatch({ bookingStatus: 'confirmed' }, baseFilterMatch)),
@@ -188,6 +284,14 @@ const getDashboardStats = async (req, res, next) => {
             {
               $match: mergeMatch({ bookingStatus: { $ne: 'cancelled' } }, baseFilterMatch)
             },
+            { $group: { _id: null, total: { $sum: '$totalAmount' } } }
+          ])
+        : Promise.resolve([]),
+      isAdmin
+        ? Booking.aggregate([
+            {
+              $match: mergeMatch({ bookingStatus: { $ne: 'cancelled' } }, baseFilterMatch)
+            },
             {
               $group: {
                 _id: null,
@@ -228,6 +332,7 @@ const getDashboardStats = async (req, res, next) => {
 
     const statsPayload = {
       totalBookingsToday,
+      periodBookingsCount,
       upcomingBookings,
       pendingBookings,
       confirmedBookings,
@@ -249,6 +354,7 @@ const getDashboardStats = async (req, res, next) => {
 
       statsPayload.todayRevenue = todayRevenueAgg[0]?.total || 0;
       statsPayload.monthRevenue = monthRevenueAgg[0]?.total || 0;
+      statsPayload.periodRevenue = periodRevenueAgg[0]?.total || 0;
       statsPayload.collectedAmount = filteredCollectionsAgg[0]?.collectedAmount || 0;
       statsPayload.pendingAmount = filteredCollectionsAgg[0]?.pendingAmount || 0;
       statsPayload.unpaidBookingsCount = filteredCollectionsAgg[0]?.unpaidCount || 0;
@@ -277,11 +383,22 @@ const getDashboardBookings = async (req, res, next) => {
       source = 'all',
       paymentMode = 'all',
       paymentStatus = 'all',
+      range = 'all',
+      fromDate = '',
+      toDate = '',
       page = 1,
       limit = 6
     } = req.query;
 
-    const filterQuery = buildFilterClauses({ source, paymentMode, paymentStatus, isAdmin });
+    const filterQuery = buildFilterClauses({
+      source,
+      paymentMode,
+      paymentStatus,
+      range,
+      fromDate,
+      toDate,
+      isAdmin
+    });
     const matchQuery =
       Object.keys(filterQuery).length > 0
         ? { $and: [{ bookingStatus: { $ne: 'cancelled' } }, filterQuery] }

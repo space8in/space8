@@ -24,7 +24,9 @@ import {
   Globe,
   UserCheck,
   ChevronLeft,
-  ChevronRight
+  ChevronRight,
+  Calendar,
+  X
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -51,6 +53,9 @@ const AdminDashboard = () => {
   const [loading, setLoading] = useState(true);
 
   // Dashboard Counter Filters & Pagination
+  const [dateRange, setDateRange] = useState('all'); // 'all' | 'today' | '7d' | '1m' | '3m' | 'custom'
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
   const [sourceFilter, setSourceFilter] = useState('all'); // 'all' | 'website' | 'manual'
   const [paymentModeFilter, setPaymentModeFilter] = useState('all'); // 'all' | 'upi' | 'cash'
   const [paymentStatusFilter, setPaymentStatusFilter] = useState('all'); // 'all' | 'paid' | 'unpaid'
@@ -60,24 +65,29 @@ const AdminDashboard = () => {
   const [counterTotalPages, setCounterTotalPages] = useState(1);
   const [loadingCounters, setLoadingCounters] = useState(false);
 
+  const buildDashboardQuery = (extra = {}) => {
+    const query = {
+      source: sourceFilter,
+      paymentMode: paymentModeFilter,
+      paymentStatus: paymentStatusFilter,
+      range: dateRange,
+      ...extra
+    };
+    if (dateRange === 'custom') {
+      if (fromDate) query.fromDate = fromDate;
+      if (toDate) query.toDate = toDate;
+    }
+    return query;
+  };
+
   // Initial load for charts + KPIs
   useEffect(() => {
     const fetchInitial = async () => {
       setLoading(true);
       try {
         const requests = [
-          getDashboardStats({
-            source: sourceFilter,
-            paymentMode: paymentModeFilter,
-            paymentStatus: paymentStatusFilter
-          }),
-          getDashboardBookings({
-            source: sourceFilter,
-            paymentMode: paymentModeFilter,
-            paymentStatus: paymentStatusFilter,
-            page: counterPage,
-            limit: 6
-          }),
+          getDashboardStats(buildDashboardQuery()),
+          getDashboardBookings(buildDashboardQuery({ page: counterPage, limit: 6 })),
           isAdmin ? getRevenueChart() : Promise.resolve({ success: false, data: [] }),
           getPopularGames()
         ];
@@ -111,18 +121,8 @@ const AdminDashboard = () => {
       setLoadingCounters(true);
       try {
         const [statsRes, listRes] = await Promise.all([
-          getDashboardStats({
-            source: sourceFilter,
-            paymentMode: paymentModeFilter,
-            paymentStatus: paymentStatusFilter
-          }),
-          getDashboardBookings({
-            source: sourceFilter,
-            paymentMode: paymentModeFilter,
-            paymentStatus: paymentStatusFilter,
-            page: counterPage,
-            limit: 6
-          })
+          getDashboardStats(buildDashboardQuery()),
+          getDashboardBookings(buildDashboardQuery({ page: counterPage, limit: 6 }))
         ]);
         if (statsRes.success) setStats(statsRes.stats);
         if (listRes.success) {
@@ -138,7 +138,38 @@ const AdminDashboard = () => {
     };
 
     refreshFiltered();
-  }, [sourceFilter, paymentModeFilter, paymentStatusFilter, counterPage]);
+  }, [sourceFilter, paymentModeFilter, paymentStatusFilter, dateRange, fromDate, toDate, counterPage]);
+
+  const handleDateRangeChange = (val) => {
+    setDateRange(val);
+    if (val !== 'custom') {
+      setFromDate('');
+      setToDate('');
+    }
+    setCounterPage(1);
+  };
+
+  const handleCustomDateInput = (which, val) => {
+    const nextFrom = which === 'from' ? val : fromDate;
+    const nextTo = which === 'to' ? val : toDate;
+    setFromDate(nextFrom);
+    setToDate(nextTo);
+    setDateRange(nextFrom || nextTo ? 'custom' : 'all');
+    setCounterPage(1);
+  };
+
+  const activeRangeLabel =
+    dateRange === 'today'
+      ? 'Today'
+      : dateRange === '7d'
+        ? 'Last 7 Days'
+        : dateRange === '1m'
+          ? 'Last 1 Month'
+          : dateRange === '3m'
+            ? 'Last 3 Months'
+            : dateRange === 'custom' && (fromDate || toDate)
+              ? `${fromDate || '...'} to ${toDate || '...'}`
+              : 'All Time';
 
   const handleSourceChange = (val) => {
     setSourceFilter(val);
@@ -191,8 +222,68 @@ const AdminDashboard = () => {
         </div>
       </div>
 
-      {/* Dashboard Filters Bar (UPI, Cash, Manual Booking, Booked via Site) */}
+      {/* Dashboard Filters Bar (Period / Date Range, Booking Source, Payment) */}
       <div className="card p-4 mb-6">
+        {/* Date Period & Custom Date Range Row */}
+        <div className="flex items-center justify-between flex-wrap gap-3 pb-3 mb-3 border-b border-color">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="text-xs font-bold uppercase tracking-wider text-muted mr-1 flex items-center gap-1">
+              <Calendar size={13} />
+              <span>Period:</span>
+            </span>
+            {[
+              { id: 'all', label: 'All Time' },
+              { id: 'today', label: 'Today' },
+              { id: '7d', label: '7 Days' },
+              { id: '1m', label: '1 Month' },
+              { id: '3m', label: '3 Months' }
+            ].map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => handleDateRangeChange(p.id)}
+                className={`btn btn-xs ${
+                  dateRange === p.id ? 'btn-gold font-bold' : 'btn-outline'
+                }`}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="text-xs font-bold uppercase tracking-wider text-muted">From:</span>
+            <input
+              type="date"
+              value={fromDate}
+              onChange={(e) => handleCustomDateInput('from', e.target.value)}
+              className="form-control text-xs"
+              style={{ width: 'auto', height: '30px', padding: '0 0.55rem' }}
+              aria-label="Filter from date"
+            />
+            <span className="text-xs font-bold uppercase tracking-wider text-muted">To:</span>
+            <input
+              type="date"
+              value={toDate}
+              onChange={(e) => handleCustomDateInput('to', e.target.value)}
+              className="form-control text-xs"
+              style={{ width: 'auto', height: '30px', padding: '0 0.55rem' }}
+              aria-label="Filter to date"
+            />
+            {dateRange !== 'all' && (
+              <button
+                type="button"
+                onClick={() => handleDateRangeChange('all')}
+                className="btn btn-outline btn-xs flex items-center gap-1"
+                title="Reset date filter to All Time"
+              >
+                <X size={12} />
+                <span>Clear</span>
+              </button>
+            )}
+          </div>
+        </div>
+
         <div className="flex items-center justify-between flex-wrap gap-3">
           <div className="flex items-center gap-2 flex-wrap">
             <span className="text-xs font-bold uppercase tracking-wider text-muted mr-1">
@@ -321,16 +412,21 @@ const AdminDashboard = () => {
               </div>
             )}
 
-            {/* Today's Revenue - STRICTLY ADMIN ONLY */}
+            {/* Period / Today's Revenue - STRICTLY ADMIN ONLY */}
             {isAdmin && (
               <div className="kpi-card">
                 <div>
-                  <p className="text-xs text-muted uppercase font-bold tracking-wider">Today&apos;s Revenue</p>
+                  <p className="text-xs text-muted uppercase font-bold tracking-wider">
+                    {dateRange === 'all' ? "Today's Revenue" : `${activeRangeLabel} Revenue`}
+                  </p>
                   <h3 className="text-3xl font-serif font-bold text-gold mt-1">
-                    {currencySymbol}{stats?.todayRevenue || 0}
+                    {currencySymbol}
+                    {dateRange === 'all' ? stats?.todayRevenue || 0 : stats?.periodRevenue || 0}
                   </h3>
                   <span className="text-xs text-secondary mt-1 block">
-                    Month: {currencySymbol}{stats?.monthRevenue || 0}
+                    {dateRange === 'all'
+                      ? `Month: ${currencySymbol}${stats?.monthRevenue || 0} • All: ${currencySymbol}${stats?.periodRevenue || 0}`
+                      : `Month: ${currencySymbol}${stats?.monthRevenue || 0} • Today: ${currencySymbol}${stats?.todayRevenue || 0}`}
                   </span>
                 </div>
                 <div className="kpi-icon-box">
@@ -339,12 +435,14 @@ const AdminDashboard = () => {
               </div>
             )}
 
-            {/* Total Today Bookings */}
+            {/* Period / Today's Bookings */}
             <div className="kpi-card">
               <div>
-                <p className="text-xs text-muted uppercase font-bold tracking-wider">Today&apos;s Bookings</p>
+                <p className="text-xs text-muted uppercase font-bold tracking-wider">
+                  {dateRange === 'all' ? "Today's Bookings" : `${activeRangeLabel} Bookings`}
+                </p>
                 <h3 className="text-3xl font-serif font-bold text-main mt-1">
-                  {stats?.totalBookingsToday || 0}
+                  {dateRange === 'all' ? stats?.totalBookingsToday || 0 : stats?.periodBookingsCount || 0}
                 </h3>
                 <span className="text-xs text-gold flex items-center gap-1 mt-1">
                   <Clock size={12} /> {stats?.upcomingBookings || 0} Upcoming • Site: {stats?.websiteBookingsCount || 0} / Manual: {stats?.manualBookingsCount || 0}
@@ -396,7 +494,9 @@ const AdminDashboard = () => {
                   Booking &amp; Collection Counters ({counterTotalCount})
                 </h3>
                 <p className="text-xs text-muted">
-                  Filtered by {sourceFilter === 'all' ? 'All Sources' : sourceFilter === 'manual' ? 'Manual Bookings' : 'Site Bookings'}
+                  Period: {activeRangeLabel}
+                  {' • '}
+                  {sourceFilter === 'all' ? 'All Sources' : sourceFilter === 'manual' ? 'Manual Bookings' : 'Site Bookings'}
                   {isAdmin && paymentModeFilter !== 'all' ? ` • ${paymentModeFilter.toUpperCase()}` : ''}
                   {isAdmin && paymentStatusFilter !== 'all' ? ` • ${paymentStatusFilter === 'paid' ? 'Collected' : 'Pending'}` : ''}
                 </p>

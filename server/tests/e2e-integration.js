@@ -493,7 +493,29 @@ const runE2E = async () => {
     if (!manualDashList.ok || !Array.isArray(manualDashList.data.data) || manualDashList.data.totalPages < 1) {
       throw new Error(`Admin dashboard filtered pagination failed: ${JSON.stringify(manualDashList.data)}`);
     }
-    console.log(`  ✅ 16. Admin dashboard live KPIs, Collected/Pending totals, UPI/Cash/Manual/Site filters & pagination verified (Collected: ₹${adminStats.data.stats.collectedAmount}, Pending: ₹${adminStats.data.stats.pendingAmount})`);
+
+    // Verify Today, 7D, 1M, 3M & Custom Date Range calculation endpoints
+    const [rToday, r7d, r1m, r3m, rCustomFuture, rCustomRange] = await Promise.all([
+      request('GET', '/api/admin/dashboard/stats?range=today', null, adminToken),
+      request('GET', '/api/admin/dashboard/stats?range=7d', null, adminToken),
+      request('GET', '/api/admin/dashboard/stats?range=1m', null, adminToken),
+      request('GET', '/api/admin/dashboard/stats?range=3m', null, adminToken),
+      request('GET', '/api/admin/dashboard/stats?range=custom&fromDate=2020-01-01&toDate=2020-01-02', null, adminToken),
+      request('GET', `/api/admin/dashboard/stats?range=custom&fromDate=${dateStr}&toDate=${dateStr}`, null, adminToken)
+    ]);
+    if (
+      !rToday.ok ||
+      !r7d.ok ||
+      !r1m.ok ||
+      !r3m.ok ||
+      !rCustomFuture.ok ||
+      !rCustomRange.ok ||
+      rCustomFuture.data.stats?.collectedAmount !== 0 ||
+      rCustomRange.data.stats?.periodRevenue < 165
+    ) {
+      throw new Error(`Dashboard date preset / custom range calculation failed: ${JSON.stringify({ rToday: rToday.data, rCustomFuture: rCustomFuture.data, rCustomRange: rCustomRange.data })}`);
+    }
+    console.log(`  ✅ 16. Admin dashboard live KPIs, UPI/Cash/Manual/Site filters, & Today/7D/1M/3M/Custom date calculations verified (Collected: ₹${adminStats.data.stats.collectedAmount}, Pending: ₹${adminStats.data.stats.pendingAmount})`);
 
     // 17. Admin Adds a New Game (Dynamic Game Management)
     const newGameRes = await request('POST', '/api/games/admin', {
