@@ -30,21 +30,32 @@ const ActiveTableTimersDesk = ({ onOpenManualBooking, onSessionUpdated }) => {
 
   const todayRef = new Date();
   const oneHourAheadMs = now + 60 * 60 * 1000;
+  const TEN_MINUTES_MS = 10 * 60 * 1000;
 
   // Show ONLY:
   // 1) Currently playing tables (sessionStatus === 'in_progress') with live timer
   // 2) Upcoming bookings starting within the next 1 hour (ready for Staff/Admin to Start Timer)
-  // 3) Recently time-closed sessions (awaiting customer extra time or dismissal)
+  // 3) Recently time-closed sessions for up to 10 minutes after closing, then auto-hide
   // Sorted with active playing tables first, then chronologically by scheduled start time.
   const runningSessions = (activeSessions || [])
     .filter((s) => {
       if (s.bookingStatus === 'cancelled' || s.bookingStatus === 'no_show') return false;
+
+      const isClosed = s.bookingStatus === 'completed' || s.sessionStatus === 'completed';
+      if (isClosed) {
+        const closedAtMs = s.sessionCompletedAt
+          ? new Date(s.sessionCompletedAt).getTime()
+          : s.sessionEndTime
+          ? new Date(s.sessionEndTime).getTime()
+          : new Date(s.endAt || s.updatedAt || s.startAt).getTime();
+        return now - closedAtMs <= TEN_MINUTES_MS;
+      }
+
       if (s.sessionStatus === 'in_progress') return true;
-      if (s.bookingStatus === 'completed' || s.sessionStatus === 'completed') return true;
 
       const sStartMs = new Date(s.startAt).getTime();
       const sEndMs = new Date(s.endAt || sStartMs).getTime();
-      return sStartMs <= oneHourAheadMs && sEndMs > now - 15 * 60 * 1000;
+      return sStartMs <= oneHourAheadMs && sEndMs > now - TEN_MINUTES_MS;
     })
     .sort((a, b) => {
       const aPlaying = a.sessionStatus === 'in_progress' ? 0 : 1;

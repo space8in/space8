@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
+import { useConfirm } from '../../context/ConfirmContext';
 import {
   getStaffPermissionsCatalog,
   getStaffAccounts,
@@ -31,6 +32,7 @@ const AdminStaff = () => {
   const [showModal, setShowModal] = useState(false);
   const [editingStaff, setEditingStaff] = useState(null);
   const [saving, setSaving] = useState(false);
+  const { confirm } = useConfirm();
 
   const [formData, setFormData] = useState({
     name: '',
@@ -183,7 +185,13 @@ const AdminStaff = () => {
   };
 
   const handleDelete = async (staff) => {
-    if (!window.confirm(`Permanently remove staff account for ${staff.name} (${staff.email})?`)) {
+    const ok = await confirm({
+      title: 'Remove Staff Account?',
+      message: `Permanently remove staff account for ${staff.name} (${staff.email})? They will lose access immediately.`,
+      confirmLabel: 'Remove Staff',
+      variant: 'danger'
+    });
+    if (!ok) {
       return;
     }
     try {

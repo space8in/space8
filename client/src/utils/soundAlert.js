@@ -81,6 +81,41 @@ export const playTimeEndedSound = () => {
 };
 
 /**
+ * Plays a crisp celebratory chime when a new user booking arrives for Admin/Staff.
+ */
+export const playNewBookingSound = () => {
+  try {
+    const ctx = getAudioContext();
+    if (!ctx) return;
+
+    if (ctx.state === 'suspended') {
+      ctx.resume().catch(() => {});
+    }
+
+    const playTone = (freq, startOffset, duration, gainLevel = 0.28) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, ctx.currentTime + startOffset);
+      gain.gain.setValueAtTime(0.0001, ctx.currentTime + startOffset);
+      gain.gain.exponentialRampToValueAtTime(gainLevel, ctx.currentTime + startOffset + 0.025);
+      gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + startOffset + duration);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(ctx.currentTime + startOffset);
+      osc.stop(ctx.currentTime + startOffset + duration);
+    };
+
+    playTone(587.33, 0.0, 0.4, 0.24); // D5
+    playTone(739.99, 0.11, 0.45, 0.26); // F#5
+    playTone(880.0, 0.22, 0.65, 0.30); // A5
+    playTone(1174.66, 0.34, 0.9, 0.32); // D6
+  } catch (err) {
+    console.warn('[Audio Alert] New booking chime bypassed:', err.message);
+  }
+};
+
+/**
  * Test chime helper for settings or user preview
  */
 export const testSound = () => {

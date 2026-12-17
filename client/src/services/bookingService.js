@@ -72,6 +72,11 @@ export const getActiveSessions = async () => {
   return res.data;
 };
 
+export const getRecentBookingAlerts = async () => {
+  const res = await api.get('/bookings/admin/alerts');
+  return res.data;
+};
+
 export const startSessionTimer = async (bookingId) => {
   const res = await api.patch(`/bookings/${bookingId}/session/start`);
   return res.data;

@@ -633,7 +633,7 @@ const runE2E = async () => {
     }
     console.log('  ✅ 22. Admin phone search across bookings & customer directory verified');
 
-    // 23. Session Auto-Close on Time End (No Overdue) & Staff/Admin Extra-Time Refresh
+    // 23. Session Auto-Close on Time End (No Overdue), 10-Min Time-Closed Expiry, & Extra-Time Refresh
     const endedTestBooking = await Booking.create({
       bookingReference: `BL-CLOSE-${Date.now()}`,
       customerId: regRes.data.user.id,
@@ -642,10 +642,10 @@ const runE2E = async () => {
       customerPhone: '+91 98888 77777',
       gameId: snookerGame._id,
       resourceId: firstTable._id,
-      startAt: new Date(Date.now() - 90 * 60 * 1000),
-      endAt: new Date(Date.now() - 30 * 60 * 1000),
-      actualStartTime: new Date(Date.now() - 90 * 60 * 1000),
-      sessionEndTime: new Date(Date.now() - 30 * 60 * 1000),
+      startAt: new Date(Date.now() - 62 * 60 * 1000),
+      endAt: new Date(Date.now() - 2 * 60 * 1000),
+      actualStartTime: new Date(Date.now() - 62 * 60 * 1000),
+      sessionEndTime: new Date(Date.now() - 2 * 60 * 1000),
       durationMinutes: 60,
       pricingSnapshot: { baseRate: 250, priceUnit: 'per_hour', hourlyEquivalent: 250 },
       subtotal: 250,
@@ -654,13 +654,43 @@ const runE2E = async () => {
       sessionStatus: 'in_progress',
       paymentStatus: 'unpaid'
     });
+    const staleClosedBooking = await Booking.create({
+      bookingReference: `BL-STALE-${Date.now()}`,
+      customerId: regRes.data.user.id,
+      customerName: 'Old Closed Player',
+      customerEmail: 'rohan.joshi@example.com',
+      customerPhone: '+91 98888 77777',
+      gameId: snookerGame._id,
+      resourceId: firstTable._id,
+      startAt: new Date(Date.now() - 75 * 60 * 1000),
+      endAt: new Date(Date.now() - 15 * 60 * 1000),
+      actualStartTime: new Date(Date.now() - 75 * 60 * 1000),
+      sessionEndTime: new Date(Date.now() - 15 * 60 * 1000),
+      sessionCompletedAt: new Date(Date.now() - 15 * 60 * 1000),
+      durationMinutes: 60,
+      pricingSnapshot: { baseRate: 250, priceUnit: 'per_hour', hourlyEquivalent: 250 },
+      subtotal: 250,
+      totalAmount: 250,
+      bookingStatus: 'completed',
+      sessionStatus: 'completed',
+      paymentStatus: 'paid'
+    });
 
-    // Polling active sessions should automatically close expired sessions (never 'overdue')
+    // Polling active sessions should automatically close expired sessions and exclude closed sessions older than 10 minutes
     const sessionsAfterEnd = await request('GET', '/api/bookings/active-sessions', null, adminToken);
     const closedRow = sessionsAfterEnd.data.data?.find((s) => s._id === endedTestBooking._id.toString());
+    const staleRow = sessionsAfterEnd.data.data?.find((s) => s._id === staleClosedBooking._id.toString());
     if (!closedRow || closedRow.bookingStatus !== 'completed' || closedRow.sessionStatus !== 'completed') {
       throw new Error(`Expired session did not auto-close without overdue! Got: ${JSON.stringify(closedRow)}`);
     }
+    if (staleRow) {
+      throw new Error(`Time Closed booking >10 mins ago should have cleared from active-sessions!`);
+    }
+    const adminAlertFeed = await request('GET', '/api/bookings/admin/alerts', null, adminToken);
+    if (!adminAlertFeed.ok || !Array.isArray(adminAlertFeed.data.data) || adminAlertFeed.data.data.length === 0) {
+      throw new Error(`Admin real-time booking alert feed failed: ${JSON.stringify(adminAlertFeed.data)}`);
+    }
+    await Booking.deleteOne({ _id: staleClosedBooking._id });
 
     // Customer cannot self-extend session
     const custExtendAttempt = await request('PATCH', `/api/bookings/${endedTestBooking._id}/session/extend`, { minutes: 15 }, customerToken);

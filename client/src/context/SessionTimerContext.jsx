@@ -3,6 +3,7 @@ import { useAuth } from './AuthContext';
 import { useSettings } from './SettingsContext';
 import {
   getActiveSessions,
+  getRecentBookingAlerts,
   getLatestBooking,
   getBookingByIdentifier,
   startSessionTimer,
@@ -11,7 +12,8 @@ import {
   acknowledgeTimeEnded
 } from '../services/bookingService';
 import { getGuestBookingRefs } from '../utils/guestBookingsStorage';
-import { playTimeEndedSound } from '../utils/soundAlert';
+import { playTimeEndedSound, playNewBookingSound } from '../utils/soundAlert';
+import { formatVenueDate, formatVenueTime } from '../utils/venueDate';
 import { sendDesktopPopNotification, requestNotificationPermission } from '../utils/notificationHelper';
 import toast from 'react-hot-toast';
 
@@ -32,8 +34,12 @@ export const SessionTimerProvider = ({ children }) => {
   const [expiredAlerts, setExpiredAlerts] = useState([]);
   const [activeAlertSession, setActiveAlertSession] = useState(null);
 
+  // Real-time incoming user booking alerts for Admin / Staff
+  const [newBookingAlerts, setNewBookingAlerts] = useState([]);
+
   // Keep track of which sessions have already triggered sound alert during this lifecycle for this client
   const alertedBookingsRef = useRef(new Set());
+  const seenRecentBookingIdsRef = useRef(null);
 
   // Fetch active sessions and latest booking
   // Only Admin/Staff poll live session timers & alerts; customers only receive their booking/bill summary.
@@ -42,6 +48,8 @@ export const SessionTimerProvider = ({ children }) => {
       setActiveSessions([]);
       setExpiredAlerts([]);
       setActiveAlertSession(null);
+      setNewBookingAlerts([]);
+      seenRecentBookingIdsRef.current = null;
 
       if (!isAuthenticated) {
         const guestRefs = getGuestBookingRefs();
@@ -74,10 +82,42 @@ export const SessionTimerProvider = ({ children }) => {
     }
 
     try {
-      const [sessionsRes, latestRes] = await Promise.all([
+      const [sessionsRes, latestRes, alertsRes] = await Promise.all([
         getActiveSessions().catch(() => ({ success: false, data: [] })),
-        getLatestBooking().catch(() => ({ success: false, data: null }))
+        getLatestBooking().catch(() => ({ success: false, data: null })),
+        getRecentBookingAlerts().catch(() => ({ success: false, data: [] }))
       ]);
+
+      if (alertsRes.success && Array.isArray(alertsRes.data)) {
+        const recentList = alertsRes.data;
+        if (seenRecentBookingIdsRef.current === null) {
+          seenRecentBookingIdsRef.current = new Set(recentList.map((b) => b._id));
+        } else {
+          const brandNew = recentList.filter(
+            (b) => !seenRecentBookingIdsRef.current.has(b._id)
+          );
+          if (brandNew.length > 0) {
+            brandNew.forEach((b) => seenRecentBookingIdsRef.current.add(b._id));
+            setNewBookingAlerts((prev) => {
+              const existingIds = new Set(prev.map((x) => x._id));
+              const merged = [...brandNew.filter((x) => !existingIds.has(x._id)), ...prev];
+              return merged.slice(0, 6);
+            });
+
+            if (soundEnabled) {
+              playNewBookingSound();
+            }
+
+            const firstNew = brandNew[0];
+            const dateStr = formatVenueDate(firstNew.startAt, { day: 'numeric', month: 'short' });
+            const timeStr = formatVenueTime(firstNew.startAt);
+            sendDesktopPopNotification(
+              `🎱 New Booking: ${firstNew.customerName}`,
+              `${firstNew.gameId?.name || 'Game'} (${firstNew.resourceId?.name || 'Table'}) on ${dateStr} at ${timeStr}`
+            );
+          }
+        }
+      }
 
       if (sessionsRes.success) {
         const freshList = sessionsRes.data || [];
@@ -347,6 +387,14 @@ export const SessionTimerProvider = ({ children }) => {
     }
   };
 
+  const dismissNewBookingAlert = (bookingId) => {
+    setNewBookingAlerts((prev) => prev.filter((item) => item._id !== bookingId));
+  };
+
+  const clearNewBookingAlerts = () => {
+    setNewBookingAlerts([]);
+  };
+
   return (
     <SessionTimerContext.Provider
       value={{
@@ -359,6 +407,9 @@ export const SessionTimerProvider = ({ children }) => {
         activeAlertSession,
         setActiveAlertSession,
         dismissAlert,
+        newBookingAlerts,
+        dismissNewBookingAlert,
+        clearNewBookingAlerts,
         handleStartSession,
         handleExtendSession,
         handleCompleteSession,

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
+import { useConfirm } from '../../context/ConfirmContext';
 import {
   getAdminGames,
   createAdminGame,
@@ -52,6 +53,7 @@ const AdminGames = () => {
     rules: ''
   });
   const [saving, setSaving] = useState(false);
+  const { confirm } = useConfirm();
 
   const fetchGames = async () => {
     setLoading(true);
@@ -135,9 +137,13 @@ const AdminGames = () => {
   };
 
   const handleDelete = async (game) => {
-    const confirmDelete = window.confirm(
-      `Are you sure you want to delete or archive "${game.name}"? If bookings exist, it will be safely archived to protect records.`
-    );
+    const confirmDelete = await confirm({
+      title: `Remove "${game.name}"?`,
+      message:
+        'Are you sure you want to delete or archive this game? If bookings exist, it will be safely archived to protect records.',
+      confirmLabel: 'Yes, Delete / Archive',
+      variant: 'danger'
+    });
     if (!confirmDelete) return;
 
     try {

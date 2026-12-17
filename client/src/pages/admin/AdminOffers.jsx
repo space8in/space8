@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
+import { useConfirm } from '../../context/ConfirmContext';
 import {
   getAdminOffers,
   createAdminOffer,
@@ -32,6 +33,7 @@ const AdminOffers = () => {
     isActive: true
   });
   const [saving, setSaving] = useState(false);
+  const { confirm } = useConfirm();
 
   const fetchOffers = async () => {
     setLoading(true);
@@ -137,7 +139,13 @@ const AdminOffers = () => {
   };
 
   const handleDelete = async (id) => {
-    if (!window.confirm('Delete this promo code?')) return;
+    const ok = await confirm({
+      title: 'Delete Promo Code?',
+      message: 'Customers will no longer be able to redeem this coupon once deleted.',
+      confirmLabel: 'Delete Coupon',
+      variant: 'danger'
+    });
+    if (!ok) return;
     try {
       await deleteAdminOffer(id);
       toast.success('Offer deleted.');

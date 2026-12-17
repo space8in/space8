@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
+import { useConfirm } from '../../context/ConfirmContext';
 import {
   getGallery,
   createGalleryItem,
@@ -11,6 +12,7 @@ import toast from 'react-hot-toast';
 import ImagePickerField from '../../components/common/ImagePickerField';
 
 const AdminGallery = () => {
+  const { confirm } = useConfirm();
   const [gallery, setGallery] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
@@ -66,7 +68,13 @@ const AdminGallery = () => {
   };
 
   const handleDelete = async (id) => {
-    if (!window.confirm('Delete this photo from the gallery?')) return;
+    const ok = await confirm({
+      title: 'Remove Gallery Photo?',
+      message: 'This photo will be removed from the Space8 gallery.',
+      confirmLabel: 'Delete Photo',
+      variant: 'danger'
+    });
+    if (!ok) return;
     try {
       await deleteGalleryItem(id);
       toast.success('Photo removed.');

@@ -7,6 +7,7 @@ const {
   cancelBooking,
   rescheduleBooking,
   getAdminBookings,
+  getAdminRecentAlerts,
   createAdminBooking,
   updateAdminBookingStatus,
   exportBookingsCSV,
@@ -23,6 +24,7 @@ const { validateBookingCreation } = require('../validators/bookingValidator');
 
 // Admin & Permitted Staff Bookings (placed before :identifier route to avoid ambiguity)
 router.get('/admin/list', protect, requirePermission('bookings', 'calendar'), getAdminBookings);
+router.get('/admin/alerts', protect, requirePermission('bookings', 'dashboard', 'calendar'), getAdminRecentAlerts);
 router.get('/admin/export/csv', protect, requirePermission('bookings'), exportBookingsCSV);
 router.post('/admin/create', protect, requirePermission('bookings'), createAdminBooking);
 router.patch('/admin/:id/status', protect, requirePermission('bookings'), updateAdminBookingStatus);

@@ -1297,14 +1297,16 @@ const closeExpiredSessions = async () => {
       sessionStatus: 'in_progress',
       sessionEndTime: { $lte: now }
     },
-    {
-      $set: {
-        bookingStatus: 'completed',
-        sessionStatus: 'completed',
-        sessionCompletedAt: now,
-        timeEndedNotified: true
+    [
+      {
+        $set: {
+          bookingStatus: 'completed',
+          sessionStatus: 'completed',
+          sessionCompletedAt: { $ifNull: ['$sessionEndTime', now] },
+          timeEndedNotified: true
+        }
       }
-    }
+    ]
   );
 };
 
@@ -1322,13 +1324,11 @@ const getActiveSessions = async (req, res, next) => {
 
     await closeExpiredSessions();
 
-    const today = new Date();
-    const startOfDay = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 0, 0, 0, 0);
-    const endOfDay = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 23, 59, 59, 999);
+    const nowParts = getVenueDateParts(new Date());
+    const startOfDay = createVenueDate(nowParts.year, nowParts.month, nowParts.day, 0, 0, 0, 0);
 
-    // Keep recently closed/completed today sessions visible for 60 minutes so sound/popup alerts
-    // trigger cleanly and Admin/Staff can add extra time to refresh the session if requested.
-    const recentClosedThreshold = new Date(Date.now() - 60 * 60 * 1000);
+    // Keep Time Closed / completed sessions visible for strictly 10 minutes so alerts & quick extra-time work cleanly, then remove them automatically.
+    const recentClosedThreshold = new Date(Date.now() - 10 * 60 * 1000);
 
     let query = {};
 
@@ -1348,7 +1348,7 @@ const getActiveSessions = async (req, res, next) => {
       // Admin / Permitted Staff Desk:
       // 1) Currently playing sessions (sessionStatus: 'in_progress')
       // 2) Upcoming today's bookings starting within the next 1 hour (waiting for staff/admin start)
-      // 3) Recently closed sessions (last 60m) for alert/extra-time actions
+      // 3) Recently closed sessions (strictly last 10m) before auto-removal
       const nowTime = new Date();
       const oneHourAhead = new Date(nowTime.getTime() + 60 * 60 * 1000);
       query = {
@@ -1361,7 +1361,7 @@ const getActiveSessions = async (req, res, next) => {
             bookingStatus: 'confirmed',
             sessionStatus: { $ne: 'completed' },
             startAt: { $gte: startOfDay, $lte: oneHourAhead },
-            endAt: { $gt: new Date(nowTime.getTime() - 15 * 60 * 1000) }
+            endAt: { $gt: new Date(nowTime.getTime() - 10 * 60 * 1000) }
           },
           {
             bookingStatus: 'completed',
@@ -1674,6 +1674,39 @@ const lookupBookingsByPhone = async (req, res, next) => {
   }
 };
 
+// @desc    Get recent customer bookings for live Admin/Staff booking alert polling
+// @route   GET /api/bookings/admin/alerts
+// @access  Private (Admin or Staff with 'bookings', 'dashboard', or 'calendar' permission)
+const getAdminRecentAlerts = async (req, res, next) => {
+  try {
+    const isAllowed =
+      isAdminUser(req.user) ||
+      isStaffWithPermission(req.user, 'bookings', 'dashboard', 'calendar');
+
+    if (!isAllowed) {
+      return res.json({ success: true, count: 0, data: [] });
+    }
+
+    const since = new Date(Date.now() - 30 * 60 * 1000);
+    const recent = await Booking.find({
+      createdAt: { $gte: since },
+      bookingStatus: { $ne: 'cancelled' }
+    })
+      .populate('gameId', 'name category coverImage')
+      .populate('resourceId', 'name resourceCode')
+      .sort({ createdAt: -1 })
+      .limit(15);
+
+    res.json({
+      success: true,
+      count: recent.length,
+      data: recent.map((b) => stripPaymentFieldsForStaff(b, req.user))
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   createBooking,
   getMyBookings,
@@ -1682,6 +1715,7 @@ module.exports = {
   cancelBooking,
   rescheduleBooking,
   getAdminBookings,
+  getAdminRecentAlerts,
   createAdminBooking,
   updateAdminBookingStatus,
   exportBookingsCSV,

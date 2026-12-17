@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
+import { useConfirm } from '../../context/ConfirmContext';
 import {
   getAdminResources,
   createAdminResource,
@@ -26,6 +27,7 @@ import toast from 'react-hot-toast';
 
 const AdminResources = () => {
   const { currencySymbol } = useSettings();
+  const { confirm } = useConfirm();
   const [resources, setResources] = useState([]);
   const [games, setGames] = useState([]);
   const [selectedGameFilter, setSelectedGameFilter] = useState('');
@@ -136,7 +138,13 @@ const AdminResources = () => {
   };
 
   const handleDelete = async (r) => {
-    if (!window.confirm(`Delete or deactivate "${r.name}"?`)) return;
+    const ok = await confirm({
+      title: `Remove "${r.name}"?`,
+      message: 'This table or station will be deleted or deactivated if historical bookings exist.',
+      confirmLabel: 'Yes, Remove',
+      variant: 'danger'
+    });
+    if (!ok) return;
     try {
       const res = await deleteAdminResource(r._id);
       toast.success(res.message);
