@@ -1,4 +1,5 @@
 const Offer = require('../models/Offer');
+const { getVenueDateParts } = require('../utils/helpers');
 
 /**
  * Calculates pricing for a reservation request on the backend.
@@ -23,8 +24,9 @@ const calculateBookingPrice = async (game, resource, startAt, durationMinutes, p
   // Convert to hourly equivalent rate
   let hourlyEquivalent = priceUnit === 'per_30_min' ? basePrice * 2 : basePrice;
 
-  // Check if weekend (Saturday: 6, Sunday: 0)
-  const dayOfWeek = startAt.getDay();
+  // Check if weekend (Saturday: 6, Sunday: 0) in venue timezone
+  const venueParts = getVenueDateParts(startAt);
+  const dayOfWeek = venueParts.dayOfWeek;
   const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
   const weekendMultiplier = (isWeekend && game.pricingConfiguration.weekendMultiplier)
     ? game.pricingConfiguration.weekendMultiplier
@@ -33,8 +35,8 @@ const calculateBookingPrice = async (game, resource, startAt, durationMinutes, p
   // Check if peak hours apply
   let peakRateApplied = false;
   if (game.pricingConfiguration.peakPrice && game.pricingConfiguration.peakHoursStart && game.pricingConfiguration.peakHoursEnd) {
-    const startHour = startAt.getHours();
-    const startMinute = startAt.getMinutes();
+    const startHour = venueParts.hours;
+    const startMinute = venueParts.minutes;
     const currentMinutesFromMidnight = startHour * 60 + startMinute;
 
     const [pStartH, pStartM] = game.pricingConfiguration.peakHoursStart.split(':').map(Number);

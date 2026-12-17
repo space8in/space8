@@ -128,6 +128,56 @@ const runE2E = async () => {
     const firstSlot = freeSlots[0];
     console.log(`  ✅ 7. Availability engine generated ${availRes.data.data.slots.length} slots (${freeSlots.length} available) for ${dateStr}`);
 
+    // 7b. Verify today's slots exclude past timestamps & bookings in past or >4 days are rejected
+    const todayIstStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+    const todayAvailRes = await request('GET', `/api/availability?gameId=${snookerGame._id}&date=${todayIstStr}&durationMinutes=60`);
+    if (!todayAvailRes.ok) throw new Error('Today availability query failed');
+    const nowCheckMs = Date.now();
+    const pastReturned = (todayAvailRes.data.data.allSlots || []).filter(
+      (s) => new Date(s.startAt).getTime() <= nowCheckMs
+    );
+    if (pastReturned.length > 0) {
+      throw new Error(`Today availability leaked past slots: ${JSON.stringify(pastReturned.map(s => s.time))}`);
+    }
+    const pastBookingRes = await request(
+      'POST',
+      '/api/bookings',
+      {
+        gameId: snookerGame._id,
+        resourceId: firstTable._id,
+        date: todayIstStr,
+        time: '00:05',
+        durationMinutes: 60,
+        customerName: 'Past Slot Check',
+        customerPhone: '+91 97777 66665'
+      },
+      null
+    );
+    if (pastBookingRes.status !== 400) {
+      throw new Error(`Past-time booking was not rejected cleanly! Status: ${pastBookingRes.status}`);
+    }
+    const outOfWindowDate = new Date();
+    outOfWindowDate.setDate(outOfWindowDate.getDate() + 5);
+    const outOfWindowStr = outOfWindowDate.toISOString().split('T')[0];
+    const farBookingRes = await request(
+      'POST',
+      '/api/bookings',
+      {
+        gameId: snookerGame._id,
+        resourceId: firstTable._id,
+        date: outOfWindowStr,
+        time: '12:00',
+        durationMinutes: 60,
+        customerName: 'Beyond 4 Days',
+        customerPhone: '+91 97777 66664'
+      },
+      null
+    );
+    if (farBookingRes.status !== 400) {
+      throw new Error(`Booking beyond 4-day window was not rejected! Status: ${farBookingRes.status}`);
+    }
+    console.log('  ✅ 7b. Verified past slots are filtered out today and past / >4-day bookings are rejected');
+
     // 8. Guest Booking WITHOUT Login + Guest Self-Service Slot Change & Cancellation (>1h policy)
     const guestSlot = availRes.data.data.slots.filter((s) => s.isAvailable && !s.isBooked).slice(-1)[0];
     const guestPayload = {

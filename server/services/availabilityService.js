@@ -3,6 +3,7 @@ const AvailabilityException = require('../models/AvailabilityException');
 const Resource = require('../models/Resource');
 const Booking = require('../models/Booking');
 const SiteSettings = require('../models/SiteSettings');
+const { createVenueDate, getVenueDateParts } = require('../utils/helpers');
 
 /**
  * Checks whether a specific resource has a conflict for [startAt, endAt)
@@ -60,11 +61,12 @@ const checkResourceConflict = async (resourceId, startAt, endAt, excludeBookingI
 const getAvailableSlots = async (game, dateString, durationMinutes, specificResourceId = null, excludeBookingId = null) => {
   const settings = (await SiteSettings.findOne()) || {};
   const bufferMinutes = settings.bookingSettings?.bufferTimeMinutes || 0;
+  const timeZone = settings.timeZone || 'Asia/Kolkata';
 
-  // Parse the date (assume local time zone e.g. Asia/Kolkata or user's local date YYYY-MM-DD)
+  // Parse the date in venue timezone (e.g. Asia/Kolkata) so slots work consistently on UTC servers too
   const [year, month, day] = dateString.split('-').map(Number);
-  const targetDate = new Date(year, month - 1, day);
-  const dayOfWeek = targetDate.getDay();
+  const noonDate = createVenueDate(year, month, day, 12, 0, 0, 0, timeZone);
+  const dayOfWeek = getVenueDateParts(noonDate, timeZone).dayOfWeek;
 
   // 1. Check Exceptions / Holidays for this date
   const exception = await AvailabilityException.findOne({ date: dateString });
@@ -105,10 +107,10 @@ const getAvailableSlots = async (game, dateString, durationMinutes, specificReso
   const [openHour, openMin] = openTimeStr.split(':').map(Number);
   const [closeHour, closeMin] = closeTimeStr.split(':').map(Number);
 
-  const dayStartTime = new Date(year, month - 1, day, openHour, openMin, 0, 0);
-  const dayEndTime = new Date(year, month - 1, day, closeHour, closeMin, 0, 0);
+  const dayStartTime = createVenueDate(year, month, day, openHour, openMin, 0, 0, timeZone);
+  let dayEndTime = createVenueDate(year, month, day, closeHour, closeMin, 0, 0, timeZone);
   if (dayEndTime <= dayStartTime) {
-    dayEndTime.setDate(dayEndTime.getDate() + 1);
+    dayEndTime = createVenueDate(year, month, day + 1, closeHour, closeMin, 0, 0, timeZone);
   }
 
   // 3. Find active resources for this game
@@ -142,8 +144,7 @@ const getAvailableSlots = async (game, dateString, durationMinutes, specificReso
   const existingBookings = await Booking.find(bookingQuery).sort({ startAt: 1 });
 
   const resourceMap = new Map(resources.map((r) => [r._id.toString(), r.name]));
-  const formatHHMM = (dt) =>
-    `${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}`;
+  const formatHHMM = (dt) => getVenueDateParts(dt, timeZone).time24;
 
   const bookedPeriods = existingBookings.map((b) => ({
     resourceId: b.resourceId,
@@ -183,8 +184,8 @@ const getAvailableSlots = async (game, dateString, durationMinutes, specificReso
       for (const bp of hours.breakPeriods) {
         const [bStartH, bStartM] = bp.start.split(':').map(Number);
         const [bEndH, bEndM] = bp.end.split(':').map(Number);
-        const breakStart = new Date(year, month - 1, day, bStartH, bStartM, 0, 0);
-        const breakEnd = new Date(year, month - 1, day, bEndH, bEndM, 0, 0);
+        const breakStart = createVenueDate(year, month, day, bStartH, bStartM, 0, 0, timeZone);
+        const breakEnd = createVenueDate(year, month, day, bEndH, bEndM, 0, 0, timeZone);
 
         if (currentSlotStart < breakEnd && currentSlotEnd > breakStart) {
           overlapsBreak = true;
@@ -229,15 +230,13 @@ const getAvailableSlots = async (game, dateString, durationMinutes, specificReso
         }
       }
 
-      // Format time string HH:mm
-      const hoursStr = String(currentSlotStart.getHours()).padStart(2, '0');
-      const minsStr = String(currentSlotStart.getMinutes()).padStart(2, '0');
-      const endHoursStr = String(currentSlotEnd.getHours()).padStart(2, '0');
-      const endMinsStr = String(currentSlotEnd.getMinutes()).padStart(2, '0');
+      // Format time string HH:mm in venue timezone
+      const startTime24 = getVenueDateParts(currentSlotStart, timeZone).time24;
+      const endTime24 = getVenueDateParts(currentSlotEnd, timeZone).time24;
 
       const slotEntry = {
-        time: `${hoursStr}:${minsStr}`,
-        endTime: `${endHoursStr}:${endMinsStr}`,
+        time: startTime24,
+        endTime: endTime24,
         startAt: currentSlotStart.toISOString(),
         endAt: currentSlotEnd.toISOString(),
         isAvailable: availableResourcesForSlot.length > 0,

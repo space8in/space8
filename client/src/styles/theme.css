@@ -183,6 +183,7 @@ body::before {
     -webkit-mask-position: 0% 100%;
     mask-position: 0% 100%;
   }
+
   100% {
     -webkit-mask-position: 100% 0%;
     mask-position: 100% 0%;
@@ -274,9 +275,11 @@ html.theme-wave-active body::before {
     transform: translate3d(0, -100vh, 0);
     opacity: 0.95;
   }
+
   75% {
     opacity: 0.95;
   }
+
   100% {
     transform: translate3d(0, 100vh, 0);
     opacity: 0;
@@ -287,6 +290,7 @@ html.theme-wave-active body::before {
   0% {
     transform: translate3d(0%, 0, 0);
   }
+
   100% {
     transform: translate3d(-28%, 0, 0);
   }
@@ -296,6 +300,7 @@ html.theme-wave-active body::before {
   0% {
     transform: translate3d(-26%, 0, 0);
   }
+
   100% {
     transform: translate3d(0%, 0, 0);
   }
@@ -2379,10 +2384,12 @@ textarea.form-control {
     transform: translate3d(0, 14px, 0) scale(0.95);
     opacity: 0;
   }
+
   68% {
     transform: translate3d(0, -2px, 0) scale(1.012);
     opacity: 1;
   }
+
   100% {
     transform: none;
     opacity: 1;
@@ -2398,8 +2405,8 @@ textarea.form-control {
   animation: panelRevealLift 0.56s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-.route-stage-enter .hero-showcase > *,
-.route-stage-enter .container > *:not(.modal-overlay):not(.booking-sticky-bar):not(.booking-stack-shell),
+.route-stage-enter .hero-showcase>*,
+.route-stage-enter .container>*:not(.modal-overlay):not(.booking-sticky-bar):not(.booking-stack-shell),
 .route-stage-enter .booking-glass-block,
 .route-stage-enter .play-card,
 .route-stage-enter .game-card,
@@ -2452,6 +2459,7 @@ textarea.form-control {
   from {
     opacity: 0;
   }
+
   to {
     opacity: 1;
   }
@@ -2462,10 +2470,12 @@ textarea.form-control {
     opacity: 0;
     transform: translate3d(0, 16px, 0) scale(0.955);
   }
+
   68% {
     opacity: 1;
     transform: translate3d(0, -2px, 0) scale(1.012);
   }
+
   100% {
     opacity: 1;
     transform: none;
@@ -2477,10 +2487,12 @@ textarea.form-control {
     opacity: 0;
     transform: translate3d(0, 14px, 0) scale(0.955);
   }
+
   68% {
     opacity: 1;
     transform: translate3d(0, -2px, 0) scale(1.012);
   }
+
   100% {
     opacity: 1;
     transform: none;
@@ -2492,10 +2504,12 @@ textarea.form-control {
     opacity: 0;
     transform: translate3d(-50%, 20px, 0) scale(0.94);
   }
+
   68% {
     opacity: 1;
     transform: translate3d(-50%, -2px, 0) scale(1.015);
   }
+
   100% {
     opacity: 1;
     transform: translate3d(-50%, 0, 0) scale(1);
@@ -2503,10 +2517,11 @@ textarea.form-control {
 }
 
 @media (prefers-reduced-motion: reduce) {
+
   .route-stage-enter,
   .panel-reveal-smooth,
-  .route-stage-enter .hero-showcase > *,
-  .route-stage-enter .container > *:not(.modal-overlay):not(.booking-sticky-bar):not(.booking-stack-shell),
+  .route-stage-enter .hero-showcase>*,
+  .route-stage-enter .container>*:not(.modal-overlay):not(.booking-sticky-bar):not(.booking-stack-shell),
   .route-stage-enter .booking-glass-block,
   .route-stage-enter .play-card,
   .route-stage-enter .game-card,
@@ -4149,12 +4164,10 @@ textarea.form-control {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: linear-gradient(
-    130deg,
-    rgba(255, 255, 255, 0.35) 0%,
-    rgba(255, 255, 255, 0.08) 38%,
-    transparent 65%
-  );
+  background: linear-gradient(130deg,
+      rgba(255, 255, 255, 0.35) 0%,
+      rgba(255, 255, 255, 0.08) 38%,
+      transparent 65%);
   mix-blend-mode: screen;
   transition: opacity 0.25s ease;
 }
@@ -4162,12 +4175,10 @@ textarea.form-control {
 .deck-card-overlay {
   position: absolute;
   inset: 0;
-  background: linear-gradient(
-    to top,
-    rgba(42, 4, 15, 0.92) 0%,
-    rgba(42, 4, 15, 0.35) 45%,
-    transparent 78%
-  );
+  background: linear-gradient(to top,
+      rgba(42, 4, 15, 0.92) 0%,
+      rgba(42, 4, 15, 0.35) 45%,
+      transparent 78%);
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
@@ -4393,21 +4404,15 @@ textarea.form-control {
 }
 
 .date-pills-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   align-items: center;
   gap: 0.55rem;
-  overflow-x: auto;
-  padding-bottom: 0.35rem;
-  -webkit-overflow-scrolling: touch;
-}
-
-.date-pills-row::-webkit-scrollbar {
-  height: 4px;
 }
 
 .date-pill-btn {
-  min-width: 68px;
-  padding: 0.55rem 0.65rem;
+  min-width: 0;
+  padding: 0.55rem 0.35rem;
   border-radius: 14px;
   background: rgba(255, 255, 255, 0.92);
   border: 1px solid var(--border-color);
@@ -4416,7 +4421,6 @@ textarea.form-control {
   align-items: center;
   gap: 0.15rem;
   cursor: pointer;
-  flex-shrink: 0;
   transition: transform var(--transition-fast), border-color var(--transition-fast);
 }
 
@@ -4624,6 +4628,7 @@ textarea.form-control {
 }
 
 @media (max-width: 768px) {
+
   .pill-header-wrap,
   .booking-sticky-bar {
     backdrop-filter: none;

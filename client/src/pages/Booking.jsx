@@ -94,7 +94,6 @@ const Booking = () => {
 
   // Availability State
   const [availableSlots, setAvailableSlots] = useState([]);
-  const [bookedPeriods, setBookedPeriods] = useState([]);
   const [gameResources, setGameResources] = useState([]);
   const [loadingSlots, setLoadingSlots] = useState(false);
   const [slotError, setSlotError] = useState(null);
@@ -167,16 +166,16 @@ const Booking = () => {
     setCurrentStep(2);
   };
 
-  // Date pills list (up to advanceBookingDays, capped at 10 quick pills)
+  // Date pills list (strictly latest 4 days: Today + next 3 days)
   const todayStr = formatLocalYMD(new Date());
-  const maxDays = selectedGame?.advanceBookingDays || 14;
+  const maxDays = Math.min(selectedGame?.advanceBookingDays || 3, 3);
   const maxDate = new Date();
   maxDate.setDate(maxDate.getDate() + maxDays);
   const maxDateStr = formatLocalYMD(maxDate);
 
   const datePillOptions = useMemo(() => {
     const list = [];
-    const count = Math.min(maxDays + 1, 10);
+    const count = Math.min(maxDays + 1, 4);
     for (let i = 0; i < count; i++) {
       const dt = new Date();
       dt.setDate(dt.getDate() + i);
@@ -184,6 +183,15 @@ const Booking = () => {
     }
     return list;
   }, [maxDays]);
+
+  // Clamp selectedDate inside the 4-day booking window if needed
+  useEffect(() => {
+    if (selectedDate < todayStr) {
+      setSelectedDate(todayStr);
+    } else if (selectedDate > maxDateStr) {
+      setSelectedDate(maxDateStr);
+    }
+  }, [selectedDate, todayStr, maxDateStr]);
 
   // Fetch available slots whenever game, date, duration, or resource changes
   useEffect(() => {
@@ -203,21 +211,28 @@ const Booking = () => {
         );
 
         if (res.success) {
-          const allList = res.data.allSlots || res.data.slots || [];
+          const rawList = res.data.allSlots || res.data.slots || [];
+          const nowMs = Date.now();
+          const [selY, selM, selD] = selectedDate.split('-').map(Number);
+          const filteredList = rawList.filter((slot) => {
+            if (!slot?.time) return false;
+            const [hh, mm] = slot.time.split(':').map(Number);
+            const localSlotStartMs = new Date(selY, selM - 1, selD, hh, mm, 0, 0).getTime();
+            const apiSlotStartMs = slot.startAt ? new Date(slot.startAt).getTime() : localSlotStartMs;
+            return localSlotStartMs > nowMs && apiSlotStartMs > nowMs;
+          });
           setGameResources(res.data.resources || []);
-          setBookedPeriods(res.data.bookedPeriods || []);
 
-          if (allList.length === 0) {
+          if (filteredList.length === 0) {
             setSlotError(res.data.reason || 'No slots remaining on this date.');
             setAvailableSlots([]);
           } else {
-            setAvailableSlots(allList);
+            setAvailableSlots(filteredList);
           }
         }
       } catch (err) {
         setSlotError(err.response?.data?.message || 'Error fetching available time slots.');
         setAvailableSlots([]);
-        setBookedPeriods([]);
       } finally {
         setLoadingSlots(false);
       }
@@ -517,7 +532,13 @@ const Booking = () => {
                         min={todayStr}
                         max={maxDateStr}
                         value={selectedDate}
-                        onChange={(e) => setSelectedDate(e.target.value)}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          if (!val) return;
+                          if (val < todayStr) setSelectedDate(todayStr);
+                          else if (val > maxDateStr) setSelectedDate(maxDateStr);
+                          else setSelectedDate(val);
+                        }}
                         style={{
                           position: 'absolute',
                           opacity: 0,
@@ -700,25 +721,6 @@ const Booking = () => {
                         </button>
                       );
                     })}
-                  </div>
-                )}
-
-                {bookedPeriods.length > 0 && (
-                  <div className="mt-3 pt-3 border-t border-color">
-                    <p className="text-xxs font-bold text-danger uppercase tracking-wider mb-1.5">
-                      Booked Slot Times on {formattedSelectedDate}
-                    </p>
-                    <div className="flex flex-wrap gap-1.5">
-                      {bookedPeriods.map((bp, idx) => (
-                        <span
-                          key={`${bp.resourceId}-${bp.startTime}-${idx}`}
-                          className="badge badge-danger"
-                          style={{ textTransform: 'none', fontSize: '0.72rem' }}
-                        >
-                          {bp.resourceName}: {formatDisplayTime(bp.startTime)} – {formatDisplayTime(bp.endTime)}
-                        </span>
-                      ))}
-                    </div>
                   </div>
                 )}
               </div>

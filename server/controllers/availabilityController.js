@@ -1,7 +1,9 @@
 const Game = require('../models/Game');
 const Resource = require('../models/Resource');
+const SiteSettings = require('../models/SiteSettings');
 const { getAvailableSlots } = require('../services/availabilityService');
 const { calculateBookingPrice } = require('../services/pricingService');
+const { createVenueDate } = require('../utils/helpers');
 
 // @desc    Get available slots for a given date, game, and duration
 // @route   GET /api/availability
@@ -66,9 +68,12 @@ const calculatePrice = async (req, res, next) => {
       resource = await Resource.findById(resourceId);
     }
 
+    const settings = (await SiteSettings.findOne()) || {};
+    const timeZone = settings.timeZone || 'Asia/Kolkata';
+
     const [year, month, day] = date.split('-').map(Number);
     const [hours, minutes] = time.split(':').map(Number);
-    const startAt = new Date(year, month - 1, day, hours, minutes, 0, 0);
+    const startAt = createVenueDate(year, month, day, hours, minutes, 0, 0, timeZone);
 
     const priceDetails = await calculateBookingPrice(
       game,

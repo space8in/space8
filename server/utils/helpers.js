@@ -72,7 +72,83 @@ const formatTimeString = (time24) => {
   return `${hours}:${minutes} ${ampm}`;
 };
 
+const DEFAULT_VENUE_TIMEZONE = 'Asia/Kolkata';
+
+/**
+ * Extracts wall-clock date/time components in the venue timezone (default Asia/Kolkata).
+ */
+const getVenueDateParts = (date = new Date(), timeZone = DEFAULT_VENUE_TIMEZONE) => {
+  const tz = timeZone || DEFAULT_VENUE_TIMEZONE;
+  const formatter = new Intl.DateTimeFormat('en-US', {
+    timeZone: tz,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    weekday: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23'
+  });
+
+  const parts = {};
+  for (const part of formatter.formatToParts(date)) {
+    if (part.type !== 'literal') {
+      parts[part.type] = part.value;
+    }
+  }
+
+  const weekdayMap = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+  const year = Number(parts.year);
+  const month = Number(parts.month);
+  const day = Number(parts.day);
+  const hours = Number(parts.hour) % 24;
+  const minutes = Number(parts.minute);
+  const seconds = Number(parts.second);
+
+  return {
+    year,
+    month,
+    day,
+    hours,
+    minutes,
+    seconds,
+    dayOfWeek: weekdayMap[parts.weekday] ?? new Date(Date.UTC(year, month - 1, day)).getUTCDay(),
+    dateString: `${parts.year}-${parts.month}-${parts.day}`,
+    time24: `${String(hours).padStart(2, '0')}:${parts.minute}`
+  };
+};
+
+/**
+ * Builds an exact UTC Date corresponding to a wall-clock date/time in the venue timezone.
+ */
+const createVenueDate = (
+  year,
+  month,
+  day,
+  hours = 0,
+  minutes = 0,
+  seconds = 0,
+  ms = 0,
+  timeZone = DEFAULT_VENUE_TIMEZONE
+) => {
+  const tz = timeZone || DEFAULT_VENUE_TIMEZONE;
+  const targetUtcMs = Date.UTC(year, month - 1, day, hours, minutes, seconds, ms);
+  let candidate = new Date(targetUtcMs);
+  for (let i = 0; i < 2; i++) {
+    const p = getVenueDateParts(candidate, tz);
+    const renderedUtcMs = Date.UTC(p.year, p.month - 1, p.day, p.hours, p.minutes, p.seconds, ms);
+    const diff = targetUtcMs - renderedUtcMs;
+    if (diff === 0) break;
+    candidate = new Date(candidate.getTime() + diff);
+  }
+  return candidate;
+};
+
 module.exports = {
+  DEFAULT_VENUE_TIMEZONE,
+  getVenueDateParts,
+  createVenueDate,
   generateBookingReference,
   generateOrderId,
   calculateEndTime,

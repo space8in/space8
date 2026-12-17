@@ -6,7 +6,13 @@ const User = require('../models/User');
 const SiteSettings = require('../models/SiteSettings');
 const Offer = require('../models/Offer');
 const AuditLog = require('../models/AuditLog');
-const { generateBookingReference, generateOrderId, calculateEndTime } = require('../utils/helpers');
+const {
+  generateBookingReference,
+  generateOrderId,
+  calculateEndTime,
+  createVenueDate,
+  getVenueDateParts
+} = require('../utils/helpers');
 const { calculateBookingPrice } = require('../services/pricingService');
 const { checkResourceConflict, getAvailableSlots } = require('../services/availabilityService');
 const { sendBookingConfirmationEmail, sendBookingCancellationEmail } = require('../services/emailService');
@@ -93,10 +99,11 @@ const createBooking = async (req, res, next) => {
       });
     }
 
-    // 3. Validate Date & Time
+    // 3. Validate Date & Time in venue timezone
+    const timeZone = settings.timeZone || 'Asia/Kolkata';
     const [year, month, day] = date.split('-').map(Number);
     const [hours, minutes] = time.split(':').map(Number);
-    const startAt = new Date(year, month - 1, day, hours, minutes, 0, 0);
+    const startAt = createVenueDate(year, month, day, hours, minutes, 0, 0, timeZone);
 
     const duration = parseInt(durationMinutes, 10);
     const endAt = calculateEndTime(startAt, duration);
@@ -110,13 +117,14 @@ const createBooking = async (req, res, next) => {
       });
     }
 
-    // Check advance booking days
-    const maxDays = game.advanceBookingDays || bookingSettings.maxAdvanceDays || 14;
-    const maxDate = new Date(now.getTime() + maxDays * 24 * 60 * 60 * 1000);
-    if (startAt > maxDate) {
+    // Check advance booking window (strictly latest 4 days: today + next 3 days)
+    const nowParts = getVenueDateParts(now, timeZone);
+    const maxWindowDays = Math.min(game.advanceBookingDays || bookingSettings.maxAdvanceDays || 3, 3);
+    const maxEnd = createVenueDate(nowParts.year, nowParts.month, nowParts.day + maxWindowDays, 23, 59, 59, 999, timeZone);
+    if (startAt > maxEnd) {
       return res.status(400).json({
         success: false,
-        message: `Bookings can only be scheduled up to ${maxDays} days in advance.`
+        message: `Bookings can only be scheduled within the latest ${maxWindowDays + 1} days.`
       });
     }
 
@@ -576,9 +584,12 @@ const rescheduleBooking = async (req, res, next) => {
       });
     }
 
+    const settings = (await SiteSettings.findOne()) || {};
+    const timeZone = settings.timeZone || 'Asia/Kolkata';
+
     const [year, month, day] = date.split('-').map(Number);
     const [hours, minutes] = time.split(':').map(Number);
-    const newStartAt = new Date(year, month - 1, day, hours, minutes, 0, 0);
+    const newStartAt = createVenueDate(year, month, day, hours, minutes, 0, 0, timeZone);
     const duration = booking.durationMinutes || 60;
     const newEndAt = calculateEndTime(newStartAt, duration);
 
@@ -589,13 +600,13 @@ const rescheduleBooking = async (req, res, next) => {
       });
     }
 
-    const settings = (await SiteSettings.findOne()) || {};
-    const maxDays = game.advanceBookingDays || settings.bookingSettings?.maxAdvanceDays || 14;
-    const maxDate = new Date(now.getTime() + maxDays * 24 * 60 * 60 * 1000);
-    if (newStartAt > maxDate) {
+    const nowParts = getVenueDateParts(now, timeZone);
+    const maxWindowDays = Math.min(game.advanceBookingDays || settings.bookingSettings?.maxAdvanceDays || 3, 3);
+    const maxEnd = createVenueDate(nowParts.year, nowParts.month, nowParts.day + maxWindowDays, 23, 59, 59, 999, timeZone);
+    if (newStartAt > maxEnd) {
       return res.status(400).json({
         success: false,
-        message: `Bookings can only be scheduled up to ${maxDays} days in advance.`
+        message: `Bookings can only be scheduled within the latest ${maxWindowDays + 1} days.`
       });
     }
 
@@ -851,9 +862,12 @@ const createAdminBooking = async (req, res, next) => {
       return res.status(404).json({ success: false, message: 'Selected game does not exist.' });
     }
 
+    const settings = (await SiteSettings.findOne()) || {};
+    const timeZone = settings.timeZone || 'Asia/Kolkata';
+
     const [year, month, day] = date.split('-').map(Number);
     const [hours, minutes] = time.split(':').map(Number);
-    const startAt = new Date(year, month - 1, day, hours, minutes, 0, 0);
+    const startAt = createVenueDate(year, month, day, hours, minutes, 0, 0, timeZone);
     const duration = parseInt(durationMinutes, 10) || 60;
     const endAt = calculateEndTime(startAt, duration);
 
