@@ -3,9 +3,12 @@ import { useParams, Link } from 'react-router-dom';
 import { getBookingByIdentifier } from '../services/bookingService';
 import { useSettings } from '../context/SettingsContext';
 import { saveGuestBookingRef } from '../utils/guestBookingsStorage';
+import { formatVenueDateTime, formatVenueTime } from '../utils/venueDate';
+import { downloadBookingBill } from '../utils/bookingBill';
 import {
   CheckCircle2,
   Printer,
+  Download,
   MapPin,
   Phone,
   ArrowRight
@@ -65,14 +68,12 @@ const BookingConfirmation = () => {
     );
   }
 
-  const startFormatted = new Date(booking.startAt).toLocaleString('en-IN', {
+  const startFormatted = formatVenueDateTime(booking.startAt, {
     dateStyle: 'full',
     timeStyle: 'short'
   });
 
-  const endFormatted = new Date(booking.endAt).toLocaleTimeString('en-IN', {
-    timeStyle: 'short'
-  });
+  const endFormatted = formatVenueTime(booking.endAt);
 
   return (
     <div className="booking-confirmation-page py-12">
@@ -176,11 +177,21 @@ const BookingConfirmation = () => {
           </div>
 
           {/* Action Buttons */}
-          <div className="flex items-center justify-between flex-wrap gap-4 pt-2 no-print">
-            <button onClick={handlePrint} className="btn btn-outline btn-sm flex items-center gap-2">
-              <Printer size={16} />
-              <span>Print Ticket</span>
-            </button>
+          <div className="flex items-center justify-between flex-wrap gap-3 pt-2 no-print">
+            <div className="flex items-center gap-2 flex-wrap">
+              <button
+                type="button"
+                onClick={() => downloadBookingBill(booking, settings)}
+                className="btn btn-gold btn-sm flex items-center gap-2 font-bold"
+              >
+                <Download size={16} />
+                <span>Download Bill</span>
+              </button>
+              <button onClick={handlePrint} className="btn btn-outline btn-sm flex items-center gap-2">
+                <Printer size={16} />
+                <span>Print Ticket</span>
+              </button>
+            </div>
 
             <div className="flex items-center gap-2 flex-wrap">
               <Link to="/my-bookings" className="btn btn-outline btn-sm">

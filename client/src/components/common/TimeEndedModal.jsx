@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useSettings } from '../../context/SettingsContext';
 import { playTimeEndedSound } from '../../utils/soundAlert';
 import { updateAdminBookingStatus } from '../../services/adminService';
+import { formatVenueTime } from '../../utils/venueDate';
 import toast from 'react-hot-toast';
 import {
   BellRing,
@@ -57,15 +58,15 @@ const TimeEndedModal = () => {
     }
   }, [activeAlertSession?._id, activeAlertSession?.paymentStatus]);
 
-  if (!activeAlertSession) return null;
+  if ((!isAdmin && !isStaff) || !activeAlertSession) return null;
 
   const session = activeAlertSession;
   const isCompleted = session.alertType === 'session_completed';
   const canManageSession = isAdmin || (isStaff && hasPermission('bookings'));
 
-  // Format start time
+  // Format start time in venue timezone
   const startDate = session.actualStartTime ? new Date(session.actualStartTime) : new Date(session.startAt);
-  const startTimeStr = startDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const startTimeStr = formatVenueTime(startDate);
 
   // Booked duration
   const totalDuration = (session.durationMinutes || 60) + (session.extraMinutes || 0);

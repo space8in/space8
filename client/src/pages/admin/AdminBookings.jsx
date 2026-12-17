@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import {
   getAdminBookings,
   createAdminBooking,
@@ -13,6 +14,14 @@ import { useSessionTimer } from '../../context/SessionTimerContext';
 import LatestBookingCard from '../../components/booking/LatestBookingCard';
 import ActiveTableTimersDesk from '../../components/admin/ActiveTableTimersDesk';
 import {
+  toVenueYMD,
+  formatVenueDate,
+  formatVenueTime,
+  formatVenueDateTime,
+  buildTelUrl
+} from '../../utils/venueDate';
+import { downloadBookingBill, openWhatsAppTicket } from '../../utils/bookingBill';
+import {
   CalendarCheck,
   Search,
   PlusCircle,
@@ -25,6 +34,8 @@ import {
   Play,
   User,
   Phone,
+  PhoneCall,
+  MessageCircle,
   Mail,
   ChevronLeft,
   ChevronRight,
@@ -38,7 +49,7 @@ import {
 import toast from 'react-hot-toast';
 
 const AdminBookings = () => {
-  const { currencySymbol } = useSettings();
+  const { currencySymbol, settings } = useSettings();
   const { isAdmin } = useAuth();
   const { latestBooking, handleStartSession, handleExtendSession, handleCompleteSession, refreshSessions } = useSessionTimer();
   const [bookings, setBookings] = useState([]);
@@ -64,7 +75,7 @@ const AdminBookings = () => {
     customerPhone: '',
     gameId: '',
     resourceId: 'auto',
-    date: new Date().toISOString().split('T')[0],
+    date: toVenueYMD(new Date()),
     time: '14:00',
     durationMinutes: 60,
     totalAmount: '',
@@ -416,7 +427,7 @@ const AdminBookings = () => {
       customerPhone: '',
       gameId: firstGameId,
       resourceId: 'auto',
-      date: new Date().toISOString().split('T')[0],
+      date: toVenueYMD(new Date()),
       time: '14:00',
       durationMinutes: 60,
       totalAmount: '',
@@ -443,7 +454,7 @@ const AdminBookings = () => {
               : 'Search, filter, manage session timers, or record walk-in desk bookings.'}
           </p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 flex-wrap">
           <button onClick={handleExportCSV} className="btn btn-outline btn-sm flex items-center gap-1.5">
             <Download size={16} />
             <span>Export CSV</span>
@@ -476,27 +487,27 @@ const AdminBookings = () => {
       {/* Filter Bar */}
       <div className="card mb-6 p-4">
         <div className="flex items-center justify-between flex-wrap gap-3">
-          <form onSubmit={handleSearchSubmit} className="flex items-center gap-2">
-            <div className="relative">
+          <form onSubmit={handleSearchSubmit} className="flex items-center gap-2 flex-1 min-w-0" style={{ minWidth: 'min(100%, 260px)' }}>
+            <div className="relative flex-1 min-w-0">
               <input
                 type="text"
                 placeholder="Search phone, ref, Order ID, name..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className="form-control text-sm"
-                style={{ paddingLeft: '2.4rem', height: '38px', minWidth: '220px' }}
+                className="form-control text-sm w-full"
+                style={{ paddingLeft: '2.4rem', height: '38px' }}
               />
               <Search size={16} className="text-muted absolute left-3 top-2.5" />
             </div>
-            <button type="submit" className="btn btn-primary btn-sm">Search</button>
+            <button type="submit" className="btn btn-primary btn-sm flex-shrink-0">Search</button>
           </form>
 
-          <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex items-center gap-2 flex-wrap w-full lg-w-auto">
             <select
               value={statusFilter}
               onChange={(e) => { setStatusFilter(e.target.value); setCurrentPage(1); }}
-              className="form-select text-sm"
-              style={{ width: 'auto', height: '38px' }}
+              className="form-select text-sm flex-1"
+              style={{ minWidth: '130px', width: 'auto', height: '38px' }}
             >
               <option value="all">All Statuses</option>
               <option value="confirmed">Confirmed</option>
@@ -509,8 +520,8 @@ const AdminBookings = () => {
             <select
               value={gameFilter}
               onChange={(e) => { setGameFilter(e.target.value); setCurrentPage(1); }}
-              className="form-select text-sm"
-              style={{ width: 'auto', height: '38px' }}
+              className="form-select text-sm flex-1"
+              style={{ minWidth: '130px', width: 'auto', height: '38px' }}
             >
               <option value="all">All Games</option>
               {games.map(g => (
@@ -522,8 +533,8 @@ const AdminBookings = () => {
               type="date"
               value={dateFilter}
               onChange={(e) => { setDateFilter(e.target.value); setCurrentPage(1); }}
-              className="form-control text-sm"
-              style={{ width: 'auto', height: '38px' }}
+              className="form-control text-sm flex-1"
+              style={{ minWidth: '140px', width: 'auto', height: '38px' }}
             />
             {dateFilter && (
               <button
@@ -589,12 +600,25 @@ const AdminBookings = () => {
                           </span>
                         )}
                         <span className="text-xs text-muted block">
-                          {new Date(b.createdAt).toLocaleDateString()}
+                          {formatVenueDate(b.createdAt, { day: 'numeric', month: 'short' })}
                         </span>
                       </td>
                       <td>
                         <p className="font-bold text-sm text-main">{b.customerName}</p>
-                        <p className="text-xs text-secondary">{b.customerPhone}</p>
+                        <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
+                          <span className="text-xs text-secondary">{b.customerPhone}</span>
+                          {buildTelUrl(b.customerPhone) && (
+                            <a
+                              href={buildTelUrl(b.customerPhone)}
+                              className="badge badge-success inline-flex items-center gap-1"
+                              style={{ fontSize: '0.65rem', padding: '0.12rem 0.45rem', textDecoration: 'none' }}
+                              title={`Call ${b.customerName} (${b.customerPhone}) to confirm order`}
+                            >
+                              <PhoneCall size={10} />
+                              <span>Call</span>
+                            </a>
+                          )}
+                        </div>
                       </td>
                       <td>
                         <p className="font-bold text-sm text-main">{b.gameId?.name || 'Unassigned'}</p>
@@ -602,10 +626,10 @@ const AdminBookings = () => {
                       </td>
                       <td>
                         <span className="text-xs text-main font-bold block">
-                          {start.toLocaleDateString('en-IN', { month: 'short', day: 'numeric' })}
+                          {formatVenueDate(start, { month: 'short', day: 'numeric' })}
                         </span>
                         <span className="text-xs text-muted">
-                          {start.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} – {end.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} ({b.durationMinutes}m)
+                          {formatVenueTime(start)} – {formatVenueTime(end)} ({b.durationMinutes}m)
                         </span>
                         {b.sessionStatus === 'in_progress' && (
                           <span className="badge badge-success text-xxs block mt-1">🟢 Timer Active</span>
@@ -675,7 +699,16 @@ const AdminBookings = () => {
                         </select>
                       </td>
                       <td className="text-right">
-                        <div className="flex items-center justify-end gap-1">
+                        <div className="flex items-center justify-end gap-1 flex-wrap">
+                          {buildTelUrl(b.customerPhone) && (
+                            <a
+                              href={buildTelUrl(b.customerPhone)}
+                              className="btn btn-outline btn-xs p-1 text-success"
+                              title={`Call ${b.customerName} to confirm order`}
+                            >
+                              <PhoneCall size={13} />
+                            </a>
+                          )}
                           {b.bookingStatus === 'confirmed' && b.sessionStatus !== 'in_progress' && b.sessionStatus !== 'completed' && (
                             <button
                               onClick={async () => {
@@ -687,6 +720,31 @@ const AdminBookings = () => {
                             >
                               <Play size={13} />
                             </button>
+                          )}
+                          {b.bookingStatus === 'completed' && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => downloadBookingBill(b, settings)}
+                                className="btn btn-outline btn-xs px-2 py-1 text-gold flex items-center gap-1"
+                                title="Download Official Bill / Ticket"
+                              >
+                                <Download size={13} />
+                                <span>Bill</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const res = openWhatsAppTicket(b, settings);
+                                  if (!res.ok) toast.error(res.reason);
+                                }}
+                                className="btn btn-whatsapp-icon btn-xs p-1"
+                                style={{ width: '28px', height: '28px' }}
+                                title="Manually send ticket to user's WhatsApp"
+                              >
+                                <MessageCircle size={13} />
+                              </button>
+                            </>
                           )}
                           {b.bookingStatus !== 'cancelled' && b.bookingStatus !== 'completed' && (
                             <button
@@ -751,58 +809,73 @@ const AdminBookings = () => {
         </div>
       )}
 
-      {/* Inspect Booking Modal */}
-      {inspectBooking && (
-        <div className="modal-overlay">
-          <div className="modal-content">
-            <div className="modal-header">
-              <h3 className="font-serif font-bold text-lg text-gold">
-                Order: {inspectBooking.orderId || inspectBooking.bookingReference}
-                {inspectBooking.orderId && (
-                  <span className="text-xs font-mono text-muted ml-2">({inspectBooking.bookingReference})</span>
-                )}
-              </h3>
-              <button onClick={() => setInspectBooking(null)} className="btn btn-outline btn-sm">
-                ✕
-              </button>
-            </div>
-
-            <div className="modal-body text-sm flex flex-col gap-3">
-              <div className="grid grid-cols-2 gap-2 p-3 bg-secondary rounded border border-color">
-                <div>
-                  <p className="text-xs text-muted">Customer Name:</p>
-                  <p className="font-bold text-main">{inspectBooking.customerName}</p>
-                </div>
-                <div>
-                  <p className="text-xs text-muted">Phone Number:</p>
-                  <p className="font-bold text-main">{inspectBooking.customerPhone}</p>
-                </div>
-                <div className="col-span-2">
-                  <p className="text-xs text-muted">Email:</p>
-                  <p className="font-bold text-main">{inspectBooking.customerEmail}</p>
-                </div>
+      {/* Inspect Booking Modal (Portaled above sidebar & navbar) */}
+      {inspectBooking &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="modal-overlay" onClick={() => setInspectBooking(null)}>
+            <div className="modal-content" onClick={(e) => e.stopPropagation()}>
+              <div className="modal-header">
+                <h3 className="font-serif font-bold text-lg text-gold truncate">
+                  Order: {inspectBooking.orderId || inspectBooking.bookingReference}
+                  {inspectBooking.orderId && (
+                    <span className="text-xs font-mono text-muted ml-2">({inspectBooking.bookingReference})</span>
+                  )}
+                </h3>
+                <button onClick={() => setInspectBooking(null)} className="btn btn-outline btn-sm flex-shrink-0">
+                  ✕
+                </button>
               </div>
 
-              <div className="flex justify-between py-1 border-b border-color">
-                <span className="text-secondary">Game:</span>
-                <span className="font-bold">{inspectBooking.gameId?.name}</span>
-              </div>
-              <div className="flex justify-between py-1 border-b border-color">
-                <span className="text-secondary">Assigned Resource:</span>
-                <span className="font-bold text-gold">
-                  {inspectBooking.resourceId?.name} ({inspectBooking.resourceId?.resourceCode})
-                </span>
-              </div>
-              <div className="flex justify-between py-1 border-b border-color">
-                <span className="text-secondary">Schedule:</span>
-                <span className="font-bold">
-                  {new Date(inspectBooking.startAt).toLocaleString('en-IN')}
-                </span>
-              </div>
-              <div className="flex justify-between py-1 border-b border-color">
-                <span className="text-secondary">Duration:</span>
-                <span className="font-bold">{inspectBooking.durationMinutes} Minutes</span>
-              </div>
+              <div className="modal-body text-sm flex flex-col gap-3">
+                <div className="grid grid-cols-1 sm-grid-cols-2 gap-2 p-3 bg-secondary rounded border border-color">
+                  <div>
+                    <p className="text-xs text-muted">Customer Name:</p>
+                    <p className="font-bold text-main">{inspectBooking.customerName}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-muted">Phone Number:</p>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <p className="font-bold text-main">{inspectBooking.customerPhone}</p>
+                      {buildTelUrl(inspectBooking.customerPhone) && (
+                        <a
+                          href={buildTelUrl(inspectBooking.customerPhone)}
+                          className="badge badge-success inline-flex items-center gap-1"
+                          style={{ fontSize: '0.68rem', textDecoration: 'none' }}
+                          title="Call customer to confirm order"
+                        >
+                          <PhoneCall size={11} />
+                          <span>Call</span>
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                  <div className="sm-col-span-2">
+                    <p className="text-xs text-muted">Email:</p>
+                    <p className="font-bold text-main break-all">{inspectBooking.customerEmail}</p>
+                  </div>
+                </div>
+
+                <div className="flex justify-between py-1 border-b border-color gap-2">
+                  <span className="text-secondary">Game:</span>
+                  <span className="font-bold text-right">{inspectBooking.gameId?.name}</span>
+                </div>
+                <div className="flex justify-between py-1 border-b border-color gap-2">
+                  <span className="text-secondary">Assigned Resource:</span>
+                  <span className="font-bold text-gold text-right">
+                    {inspectBooking.resourceId?.name} ({inspectBooking.resourceId?.resourceCode})
+                  </span>
+                </div>
+                <div className="flex justify-between py-1 border-b border-color gap-2">
+                  <span className="text-secondary">Schedule:</span>
+                  <span className="font-bold text-right">
+                    {formatVenueDateTime(inspectBooking.startAt)}
+                  </span>
+                </div>
+                <div className="flex justify-between py-1 border-b border-color gap-2">
+                  <span className="text-secondary">Duration:</span>
+                  <span className="font-bold">{inspectBooking.durationMinutes} Minutes</span>
+                </div>
               {isAdmin && (
                 <div className="p-3 bg-secondary rounded border border-color flex flex-col gap-1.5">
                   <div className="flex justify-between items-center">
@@ -892,7 +965,26 @@ const AdminBookings = () => {
             </div>
 
             <div className="modal-footer flex items-center justify-between flex-wrap gap-2">
-              <div className="flex items-center gap-1">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => downloadBookingBill(inspectBooking, settings)}
+                  className="btn btn-outline btn-xs flex items-center gap-1 text-gold"
+                >
+                  <Download size={13} />
+                  <span>Download Bill</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const r = openWhatsAppTicket(inspectBooking, settings);
+                    if (!r.ok) toast.error(r.reason);
+                  }}
+                  className="btn btn-outline btn-xs flex items-center gap-1 text-success"
+                >
+                  <MessageCircle size={13} />
+                  <span>Send on WhatsApp</span>
+                </button>
                 {inspectBooking.bookingStatus === 'confirmed' && inspectBooking.sessionStatus !== 'in_progress' && (
                   <button
                     onClick={async () => {
@@ -972,13 +1064,16 @@ const AdminBookings = () => {
               </button>
             </div>
           </div>
-        </div>
-      )}
+        </div>,
+          document.body
+        )}
 
-      {/* Manual Booking Modal (2-step when Payment Status = Paid) */}
-      {showManualModal && (
-        <div className="modal-overlay">
-          <div className="modal-content" style={{ maxWidth: '650px' }}>
+      {/* Manual Booking Modal (2-step when Payment Status = Paid, Portaled) */}
+      {showManualModal &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="modal-overlay" onClick={() => setShowManualModal(false)}>
+            <div className="modal-content" style={{ maxWidth: 'min(650px, calc(100vw - 1.5rem))' }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <h3 className="font-serif font-bold text-lg text-gold flex items-center gap-2">
                 {manualStep === 'payment' ? <CreditCard size={20} /> : <PlusCircle size={20} />}
@@ -1256,13 +1351,16 @@ const AdminBookings = () => {
               </div>
             </form>
           </div>
-        </div>
-      )}
+        </div>,
+          document.body
+        )}
 
-      {/* Collect Payment Modal (for Unpaid Existing Bookings) */}
-      {collectPaymentBooking && (
-        <div className="modal-overlay">
-          <div className="modal-content" style={{ maxWidth: '480px' }}>
+      {/* Collect Payment Modal (for Unpaid Existing Bookings, Portaled) */}
+      {collectPaymentBooking &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="modal-overlay" onClick={() => setCollectPaymentBooking(null)}>
+            <div className="modal-content" style={{ maxWidth: 'min(480px, calc(100vw - 1.5rem))' }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <h3 className="font-serif font-bold text-lg text-gold flex items-center gap-2">
                 <CreditCard size={20} />
@@ -1381,13 +1479,16 @@ const AdminBookings = () => {
               </div>
             </form>
           </div>
-        </div>
-      )}
+        </div>,
+          document.body
+        )}
 
-      {/* Admin Cancel & Refund Booking Modal */}
-      {cancelRefundBooking && (
-        <div className="modal-overlay">
-          <div className="modal-content" style={{ maxWidth: '500px' }}>
+      {/* Admin Cancel & Refund Booking Modal (Portaled) */}
+      {cancelRefundBooking &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="modal-overlay" onClick={() => setCancelRefundBooking(null)}>
+            <div className="modal-content" style={{ maxWidth: 'min(500px, calc(100vw - 1.5rem))' }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <h3 className="font-serif font-bold text-lg text-danger flex items-center gap-2">
                 {cancelRefundAction === 'refund' ? <RotateCcw size={18} className="text-gold" /> : <AlertTriangle size={18} />}
@@ -1577,8 +1678,9 @@ const AdminBookings = () => {
               </div>
             </form>
           </div>
-        </div>
-      )}
+        </div>,
+          document.body
+        )}
     </div>
   );
 };

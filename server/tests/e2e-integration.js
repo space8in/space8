@@ -194,6 +194,20 @@ const runE2E = async () => {
     if (guestBookRes.status !== 201 || !guestBookRes.data.success || !guestBookRes.data.data?.orderId) {
       throw new Error(`Guest booking without login failed! Status: ${guestBookRes.status} - ${JSON.stringify(guestBookRes.data)}`);
     }
+    const slot1800 = availRes.data.data.slots.find((s) => s.time === '18:00');
+    if (!slot1800) {
+      throw new Error('18:00 (6 PM) slot missing from availability list');
+    }
+    const slot18IstDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date(slot1800.startAt));
+    const slot18IstTime = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(slot1800.startAt));
+    if (slot18IstDate !== dateStr || slot18IstTime !== '18:00') {
+      throw new Error(`18:00 slot shifted date/time! Got ${slot18IstDate} ${slot18IstTime}, expected ${dateStr} 18:00`);
+    }
+    const bookedIstDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date(guestBookRes.data.data.startAt));
+    const bookedIstTime = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(guestBookRes.data.data.startAt));
+    if (bookedIstDate !== dateStr || bookedIstTime !== guestSlot.time) {
+      throw new Error(`Booked startAt shifted! Got ${bookedIstDate} ${bookedIstTime}, expected ${dateStr} ${guestSlot.time}`);
+    }
     const guestTicketRes = await request('GET', `/api/bookings/${guestBookRes.data.data.bookingReference}`, null, null);
     if (guestTicketRes.status !== 200 || !guestTicketRes.data.success) {
       throw new Error(`Guest ticket lookup failed! Status: ${guestTicketRes.status}`);

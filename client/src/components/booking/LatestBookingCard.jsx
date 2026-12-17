@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useSettings } from '../../context/SettingsContext';
 import { useSessionTimer } from '../../context/SessionTimerContext';
+import { formatVenueDate, formatVenueTime } from '../../utils/venueDate';
 import {
   CalendarCheck,
   Clock,
@@ -26,11 +27,12 @@ const LatestBookingCard = ({ booking, isAdminView = false, onSessionUpdated }) =
   const [collapsed, setCollapsed] = useState(false);
   const [now, setNow] = useState(new Date().getTime());
 
-  // Update timer every second
+  // Update timer every second only in Admin / Staff desk view
   useEffect(() => {
+    if (!isAdminView) return undefined;
     const timer = setInterval(() => setNow(new Date().getTime()), 1000);
     return () => clearInterval(timer);
-  }, []);
+  }, [isAdminView]);
 
   if (!booking) return null;
 
@@ -81,15 +83,15 @@ const LatestBookingCard = ({ booking, isAdminView = false, onSessionUpdated }) =
           <span className="badge badge-gold flex items-center gap-1 font-bold text-xs uppercase tracking-wide">
             <Ticket size={13} />
             <span>
-              {hasStarted
-                ? 'Current Playing Session'
-                : !isTimeClosed && !isCancelled
-                ? isAdminView
+              {isAdminView
+                ? hasStarted
+                  ? 'Current Playing Session'
+                  : !isTimeClosed && !isCancelled
                   ? 'Next Upcoming Reservation'
-                  : 'Your Next Upcoming Session'
-                : isAdminView
-                ? 'Recent Lounge Reservation'
-                : 'Your Recent Reservation'}
+                  : 'Recent Lounge Reservation'
+                : !isTimeClosed && !isCancelled
+                ? 'Your Upcoming Booking'
+                : 'Your Booking Bill Summary'}
             </span>
           </span>
           <span className="font-mono text-xs text-secondary">
@@ -154,7 +156,7 @@ const LatestBookingCard = ({ booking, isAdminView = false, onSessionUpdated }) =
                     <CalendarCheck size={13} className="text-gold" /> Scheduled Date
                   </span>
                   <p className="font-bold text-main text-base mt-0.5">
-                    {scheduledStart.toLocaleDateString('en-IN', {
+                    {formatVenueDate(scheduledStart, {
                       weekday: 'short',
                       month: 'short',
                       day: 'numeric',
@@ -162,7 +164,7 @@ const LatestBookingCard = ({ booking, isAdminView = false, onSessionUpdated }) =
                     })}
                   </p>
                   <span className="text-xs text-secondary">
-                    {scheduledStart.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} – {scheduledEnd.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                    {formatVenueTime(scheduledStart)} – {formatVenueTime(scheduledEnd)}
                   </span>
                 </>
               )}
@@ -174,7 +176,7 @@ const LatestBookingCard = ({ booking, isAdminView = false, onSessionUpdated }) =
                 <Clock size={13} className="text-gold" /> Date, Start Time &amp; Duration
               </span>
               <p className="text-xs font-bold text-burgundy mt-0.5">
-                {scheduledStart.toLocaleDateString('en-IN', {
+                {formatVenueDate(scheduledStart, {
                   weekday: 'short',
                   day: 'numeric',
                   month: 'short',
@@ -182,7 +184,7 @@ const LatestBookingCard = ({ booking, isAdminView = false, onSessionUpdated }) =
                 })}
               </p>
               <p className="font-bold text-main">
-                Start: <span className="font-mono text-gold">{startDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                Start: <span className="font-mono text-gold">{formatVenueTime(startDate)}</span>
               </p>
               <p className="text-xs text-secondary">
                 Booked: <strong className="text-main">{booking.durationMinutes} Mins</strong>
@@ -214,68 +216,68 @@ const LatestBookingCard = ({ booking, isAdminView = false, onSessionUpdated }) =
                     className="btn btn-outline btn-xs flex items-center gap-1"
                   >
                     <ExternalLink size={12} />
-                    <span>View Ticket / Details</span>
+                    <span>View Bill / Ticket</span>
                   </Link>
                 </div>
               )}
             </div>
           </div>
 
-          {/* Live Session Timer & Admin Controls Section */}
-          <div
-            className="mt-4 pt-4 border-t border-border flex items-center justify-between flex-wrap gap-4 p-3 rounded bg-secondary"
-          >
-            {/* Timer Display */}
-            <div className="flex items-center gap-3">
-              <div
-                className={`w-9 h-9 rounded-full flex items-center justify-center ${
-                  isTimeClosed
-                    ? 'bg-danger/20 text-danger border border-danger'
-                    : hasStarted && !isCancelled
-                    ? 'bg-success/20 text-success border border-success'
-                    : 'bg-secondary text-muted'
-                }`}
-              >
-                {isTimeClosed ? <CheckCircle2 size={18} /> : <Clock size={18} />}
+          {/* Live Session Timer & Desk Controls — Admin & Staff Operations View Only */}
+          {isAdminView && (
+            <div
+              className="mt-4 pt-4 border-t border-border flex items-center justify-between flex-wrap gap-4 p-3 rounded bg-secondary"
+            >
+              {/* Timer Display */}
+              <div className="flex items-center gap-3">
+                <div
+                  className={`w-9 h-9 rounded-full flex items-center justify-center ${
+                    isTimeClosed
+                      ? 'bg-danger/20 text-danger border border-danger'
+                      : hasStarted && !isCancelled
+                      ? 'bg-success/20 text-success border border-success'
+                      : 'bg-secondary text-muted'
+                  }`}
+                >
+                  {isTimeClosed ? <CheckCircle2 size={18} /> : <Clock size={18} />}
+                </div>
+
+                <div>
+                  <span className="text-xs text-muted block font-semibold">
+                    {isCancelled
+                      ? '❌ Reservation Cancelled'
+                      : isTimeClosed
+                      ? '✅ Time Closed'
+                      : hasStarted
+                      ? '🟢 Active Session In Progress'
+                      : '⏳ Scheduled Session'}
+                  </span>
+
+                  {isCancelled ? (
+                    <p className="font-mono font-bold text-danger text-sm">
+                      Cancelled
+                    </p>
+                  ) : isTimeClosed ? (
+                    <p className="font-mono font-bold text-danger text-base">
+                      00:00 • Session Closed
+                    </p>
+                  ) : hasStarted ? (
+                    <p className="font-mono font-bold text-success text-base">
+                      {remainingMins}m {remainingSecs}s remaining
+                    </p>
+                  ) : (
+                    <p className="text-xs text-secondary">
+                      Scheduled for{' '}
+                      <strong className="text-main">
+                        {formatVenueDate(scheduledStart, { day: 'numeric', month: 'short', year: 'numeric' })}
+                      </strong>{' '}
+                      at {formatVenueTime(scheduledStart)}
+                    </p>
+                  )}
+                </div>
               </div>
 
-              <div>
-                <span className="text-xs text-muted block font-semibold">
-                  {isCancelled
-                    ? '❌ Reservation Cancelled'
-                    : isTimeClosed
-                    ? '✅ Time Closed'
-                    : hasStarted
-                    ? '🟢 Active Session In Progress'
-                    : '⏳ Scheduled Session'}
-                </span>
-
-                {isCancelled ? (
-                  <p className="font-mono font-bold text-danger text-sm">
-                    Cancelled
-                  </p>
-                ) : isTimeClosed ? (
-                  <p className="font-mono font-bold text-danger text-base">
-                    00:00 • Session Closed
-                  </p>
-                ) : hasStarted ? (
-                  <p className="font-mono font-bold text-success text-base">
-                    {remainingMins}m {remainingSecs}s remaining
-                  </p>
-                ) : (
-                  <p className="text-xs text-secondary">
-                    Scheduled for{' '}
-                    <strong className="text-main">
-                      {scheduledStart.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
-                    </strong>{' '}
-                    at {scheduledStart.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                  </p>
-                )}
-              </div>
-            </div>
-
-            {/* Action Buttons (Admin/Staff Desk Controls Only) */}
-            {isAdminView && (
+              {/* Action Buttons (Admin/Staff Desk Controls Only) */}
               <div className="flex items-center gap-2 flex-wrap">
                 {!isCancelled ? (
                   <>
@@ -335,8 +337,8 @@ const LatestBookingCard = ({ booking, isAdminView = false, onSessionUpdated }) =
                   </span>
                 )}
               </div>
-            )}
-          </div>
+            </div>
+          )}
         </>
       )}
     </div>

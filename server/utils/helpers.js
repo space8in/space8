@@ -74,11 +74,21 @@ const formatTimeString = (time24) => {
 
 const DEFAULT_VENUE_TIMEZONE = 'Asia/Kolkata';
 
+const resolveVenueTimeZone = (timeZone) => {
+  const candidate = typeof timeZone === 'string' && timeZone.trim() ? timeZone.trim() : DEFAULT_VENUE_TIMEZONE;
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: candidate });
+    return candidate;
+  } catch {
+    return DEFAULT_VENUE_TIMEZONE;
+  }
+};
+
 /**
  * Extracts wall-clock date/time components in the venue timezone (default Asia/Kolkata).
  */
 const getVenueDateParts = (date = new Date(), timeZone = DEFAULT_VENUE_TIMEZONE) => {
-  const tz = timeZone || DEFAULT_VENUE_TIMEZONE;
+  const tz = resolveVenueTimeZone(timeZone);
   const formatter = new Intl.DateTimeFormat('en-US', {
     timeZone: tz,
     year: 'numeric',
@@ -132,7 +142,7 @@ const createVenueDate = (
   ms = 0,
   timeZone = DEFAULT_VENUE_TIMEZONE
 ) => {
-  const tz = timeZone || DEFAULT_VENUE_TIMEZONE;
+  const tz = resolveVenueTimeZone(timeZone);
   const targetUtcMs = Date.UTC(year, month - 1, day, hours, minutes, seconds, ms);
   let candidate = new Date(targetUtcMs);
   for (let i = 0; i < 2; i++) {

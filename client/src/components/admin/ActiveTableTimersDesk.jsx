@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useSessionTimer } from '../../context/SessionTimerContext';
 import { playTimeEndedSound } from '../../utils/soundAlert';
 import { requestNotificationPermission } from '../../utils/notificationHelper';
+import { formatVenueDate, formatVenueTime } from '../../utils/venueDate';
 import {
   Clock,
   Play,
@@ -52,7 +53,7 @@ const ActiveTableTimersDesk = ({ onOpenManualBooking, onSessionUpdated }) => {
       return new Date(a.startAt).getTime() - new Date(b.startAt).getTime();
     });
 
-  const todayLabel = todayRef.toLocaleDateString('en-IN', {
+  const todayLabel = formatVenueDate(todayRef, {
     weekday: 'short',
     day: 'numeric',
     month: 'short',
@@ -240,12 +241,12 @@ const ActiveTableTimersDesk = ({ onOpenManualBooking, onSessionUpdated }) => {
                 <div className="grid grid-cols-2 gap-2 p-2 rounded mb-3 bg-deep-bg border border-border/50 text-xs">
                   <div>
                     <span className="text-muted block text-xxs">
-                      {scheduledStart.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
+                      {formatVenueDate(scheduledStart, { day: '2-digit', month: 'short', year: 'numeric' })}
                     </span>
                     <strong className="text-main font-mono">
                       {hasStarted
-                        ? `Run: ${startDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
-                        : `Slot: ${scheduledStart.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`}
+                        ? `Run: ${formatVenueTime(startDate)}`
+                        : `Slot: ${formatVenueTime(scheduledStart)}`}
                     </strong>
                   </div>
                   <div>

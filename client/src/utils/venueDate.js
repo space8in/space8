@@ -1,0 +1,72 @@
+export const VENUE_TIMEZONE = 'Asia/Kolkata';
+
+/**
+ * Formats any Date/ISO string as YYYY-MM-DD in the venue timezone (Asia/Kolkata).
+ */
+export const toVenueYMD = (val = new Date()) => {
+  const dt = val instanceof Date ? val : new Date(val);
+  if (Number.isNaN(dt.getTime())) return '';
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: VENUE_TIMEZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).format(dt);
+};
+
+/**
+ * Formats a booking Date/ISO timestamp as a readable date in the venue timezone.
+ */
+export const formatVenueDate = (val, options = { day: 'numeric', month: 'short', year: 'numeric' }) => {
+  if (!val) return '';
+  const dt = val instanceof Date ? val : new Date(val);
+  if (Number.isNaN(dt.getTime())) return '';
+  return dt.toLocaleDateString('en-IN', { timeZone: VENUE_TIMEZONE, ...options });
+};
+
+/**
+ * Formats a booking Date/ISO timestamp as 12-hour clock time in the venue timezone.
+ */
+export const formatVenueTime = (val, options = { hour: '2-digit', minute: '2-digit', hour12: true }) => {
+  if (!val) return '';
+  const dt = val instanceof Date ? val : new Date(val);
+  if (Number.isNaN(dt.getTime())) return '';
+  return dt.toLocaleTimeString('en-IN', { timeZone: VENUE_TIMEZONE, ...options });
+};
+
+/**
+ * Formats both date and time of a booking Date/ISO timestamp in the venue timezone.
+ */
+export const formatVenueDateTime = (
+  val,
+  options = { dateStyle: 'medium', timeStyle: 'short' }
+) => {
+  if (!val) return '';
+  const dt = val instanceof Date ? val : new Date(val);
+  if (Number.isNaN(dt.getTime())) return '';
+  return dt.toLocaleString('en-IN', { timeZone: VENUE_TIMEZONE, ...options });
+};
+
+/**
+ * Normalizes a phone string into dialable tel: format.
+ */
+export const buildTelUrl = (phone) => {
+  if (!phone) return '';
+  const cleaned = String(phone).replace(/[^+\d]/g, '');
+  return cleaned ? `tel:${cleaned}` : '';
+};
+
+/**
+ * Normalizes a phone number into WhatsApp wa.me digits (defaults 10-digit Indian numbers to +91).
+ */
+export const getWhatsAppDigits = (phone) => {
+  if (!phone) return '';
+  let digits = String(phone).replace(/\D/g, '');
+  if (!digits) return '';
+  if (digits.startsWith('0') && digits.length === 11) {
+    digits = `91${digits.slice(1)}`;
+  } else if (digits.length === 10) {
+    digits = `91${digits}`;
+  }
+  return digits;
+};

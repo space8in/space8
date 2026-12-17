@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import {
   getAdminBookings,
   getAdminGames,
@@ -6,6 +7,12 @@ import {
 } from '../../services/adminService';
 import { useSettings } from '../../context/SettingsContext';
 import { useAuth } from '../../context/AuthContext';
+import {
+  toVenueYMD,
+  formatVenueTime,
+  formatVenueDateTime,
+  VENUE_TIMEZONE
+} from '../../utils/venueDate';
 import {
   Calendar as CalendarIcon,
   ChevronLeft,
@@ -19,21 +26,16 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 
-const toLocalDateStr = (val) => {
-  const d = new Date(val);
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
-};
+const toLocalDateStr = (val) => toVenueYMD(val);
 
 const formatDisplayDate = (dateStr) => {
   const [y, m, d] = dateStr.split('-').map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString('en-IN', {
+  return new Date(Date.UTC(y, m - 1, d, 12, 0, 0)).toLocaleDateString('en-IN', {
     weekday: 'long',
     day: 'numeric',
     month: 'long',
-    year: 'numeric'
+    year: 'numeric',
+    timeZone: VENUE_TIMEZONE
   });
 };
 
@@ -170,7 +172,7 @@ const AdminCalendar = () => {
     const dStr = toLocalDateStr(d);
     return {
       dayNumber: d.getDate(),
-      label: d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' }),
+      label: formatDisplayDate(dStr).split(',').slice(0, 2).join(','),
       dateStr: dStr,
       bookings: getBookingsForDate(dStr)
     };
@@ -259,7 +261,7 @@ const AdminCalendar = () => {
               value={selectedGameFilter}
               onChange={(e) => setSelectedGameFilter(e.target.value)}
               className="form-select text-sm"
-              style={{ width: 'auto' }}
+              style={{ width: 'auto', minWidth: '150px', maxWidth: '100%' }}
             >
               <option value="">All Games</option>
               {games.map((g) => (
@@ -271,7 +273,7 @@ const AdminCalendar = () => {
               value={selectedResourceFilter}
               onChange={(e) => setSelectedResourceFilter(e.target.value)}
               className="form-select text-sm"
-              style={{ width: 'auto' }}
+              style={{ width: 'auto', minWidth: '170px', maxWidth: '100%' }}
             >
               <option value="">All Tables / Resources</option>
               {resources.map((r) => (
@@ -355,10 +357,7 @@ const AdminCalendar = () => {
 
                       <div className="flex flex-col gap-1 overflow-y-auto max-h-24">
                         {cell.bookings.slice(0, 3).map((b) => {
-                          const time = new Date(b.startAt).toLocaleTimeString([], {
-                            hour: '2-digit',
-                            minute: '2-digit'
-                          });
+                          const time = formatVenueTime(b.startAt);
 
                           const bgPill =
                             b.bookingStatus === 'confirmed'
@@ -431,7 +430,7 @@ const AdminCalendar = () => {
                         className="text-left p-1.5 rounded bg-secondary border border-color text-xs hover:border-gold"
                       >
                         <span className="font-mono font-bold text-gold block">
-                          {new Date(b.startAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                          {formatVenueTime(b.startAt)}
                         </span>
                         <span className="font-semibold text-main block truncate">{b.customerName}</span>
                         <span className="text-xxs text-secondary block truncate">{b.resourceId?.name}</span>
@@ -469,8 +468,8 @@ const AdminCalendar = () => {
                   <div>
                     <div className="flex items-center gap-2 mb-1">
                       <span className="font-mono font-bold text-sm text-gold">
-                        {new Date(b.startAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} –{' '}
-                        {new Date(b.endAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                        {formatVenueTime(b.startAt)} –{' '}
+                        {formatVenueTime(b.endAt)}
                       </span>
                       <span className={`badge ${renderStatusBadge(b.bookingStatus)} text-xxs uppercase`}>
                         {b.bookingStatus}
@@ -506,208 +505,208 @@ const AdminCalendar = () => {
         </div>
       )}
 
-      {/* FULL DAY BOOKINGS WINDOW MODAL (Opens when any calendar date is clicked) */}
-      {selectedDayStr && (
-        <div className="modal-overlay" onClick={() => setSelectedDayStr(null)}>
-          <div
-            className="modal-content"
-            style={{ maxWidth: '760px', width: '95%' }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="modal-header flex items-center justify-between">
-              <div>
-                <span className="badge badge-gold text-xxs mb-1">Selected Date Schedule</span>
-                <h3 className="font-serif font-bold text-xl text-main flex items-center gap-2">
-                  <CalendarIcon size={18} className="text-gold" />
-                  <span>{formatDisplayDate(selectedDayStr)}</span>
-                </h3>
+      {/* FULL DAY BOOKINGS WINDOW MODAL (Portaled above sidebar & navbar) */}
+      {selectedDayStr &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="modal-overlay" onClick={() => setSelectedDayStr(null)}>
+            <div
+              className="modal-content"
+              style={{ maxWidth: 'min(760px, calc(100vw - 1.5rem))' }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="modal-header flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <span className="badge badge-gold text-xxs mb-1">Selected Date Schedule</span>
+                  <h3 className="font-serif font-bold text-lg md-text-xl text-main flex items-center gap-2">
+                    <CalendarIcon size={18} className="text-gold flex-shrink-0" />
+                    <span className="truncate">{formatDisplayDate(selectedDayStr)}</span>
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedDayStr(null)}
+                  className="btn btn-outline btn-sm flex-shrink-0"
+                  aria-label="Close day bookings window"
+                >
+                  <X size={16} />
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setSelectedDayStr(null)}
-                className="btn btn-outline btn-sm"
-                aria-label="Close day bookings window"
-              >
-                <X size={16} />
-              </button>
-            </div>
 
-            <div className="modal-body">
-              {/* Day Filter Pills */}
-              <div className="flex items-center justify-between flex-wrap gap-2 mb-4 pb-3 border-b border-color">
-                <span className="text-xs text-secondary font-semibold">
-                  Showing {selectedDayBookings.length} booking(s) for this date only (chronological order)
-                </span>
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  {['all', 'confirmed', 'completed', 'cancelled'].map((st) => (
-                    <button
-                      key={st}
-                      type="button"
-                      onClick={() => setDayStatusFilter(st)}
-                      className={`btn btn-xs capitalize ${
-                        dayStatusFilter === st ? 'btn-gold' : 'btn-outline'
-                      }`}
-                    >
-                      {st}
-                    </button>
-                  ))}
+              <div className="modal-body">
+                {/* Day Filter Pills */}
+                <div className="flex items-center justify-between flex-wrap gap-2 mb-4 pb-3 border-b border-color">
+                  <span className="text-xs text-secondary font-semibold">
+                    Showing {selectedDayBookings.length} booking(s) for this date only (chronological order)
+                  </span>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {['all', 'confirmed', 'completed', 'cancelled'].map((st) => (
+                      <button
+                        key={st}
+                        type="button"
+                        onClick={() => setDayStatusFilter(st)}
+                        className={`btn btn-xs capitalize ${
+                          dayStatusFilter === st ? 'btn-gold' : 'btn-outline'
+                        }`}
+                      >
+                        {st}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Scrollable Full Booking List for Clicked Day */}
+                <div className="flex flex-col gap-3 max-h-96 overflow-y-auto pr-1">
+                  {selectedDayBookings.length === 0 ? (
+                    <div className="text-center py-12 text-secondary text-sm">
+                      No {dayStatusFilter !== 'all' ? dayStatusFilter : ''} bookings scheduled on {formatDisplayDate(selectedDayStr)}.
+                    </div>
+                  ) : (
+                    selectedDayBookings.map((b, index) => {
+                      const startLabel = formatVenueTime(b.startAt);
+                      const endLabel = formatVenueTime(b.endAt);
+
+                      return (
+                        <div
+                          key={b._id}
+                          className="p-3.5 rounded-lg bg-secondary border border-color flex items-center justify-between flex-wrap gap-3"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-2 flex-wrap mb-1">
+                              <span className="badge badge-gold text-xxs font-mono">#{index + 1}</span>
+                              <span className="font-mono font-bold text-sm text-main flex items-center gap-1">
+                                <Clock size={13} className="text-gold" />
+                                {startLabel} – {endLabel} ({b.durationMinutes}m{b.extraMinutes > 0 ? ` +${b.extraMinutes}m` : ''})
+                              </span>
+                              <span className={`badge ${renderStatusBadge(b.bookingStatus)} text-xxs uppercase`}>
+                                {b.bookingStatus}
+                              </span>
+                            </div>
+
+                            <div className="flex items-center gap-4 flex-wrap text-xs text-secondary mt-1">
+                              <span className="font-bold text-main flex items-center gap-1">
+                                <User size={12} className="text-gold" /> {b.customerName}
+                              </span>
+                              <span className="flex items-center gap-1">
+                                <Phone size={12} /> {b.customerPhone}
+                              </span>
+                              <span className="flex items-center gap-1">
+                                <Layers size={12} className="text-gold" />
+                                {b.gameId?.name || 'Game'} • <strong className="text-gold">{b.resourceId?.name || 'Table'}</strong>
+                              </span>
+                            </div>
+
+                            <p className="text-xxs text-muted font-mono mt-1">
+                              {b.orderId || b.bookingReference}
+                              {b.orderId && ` (${b.bookingReference})`}
+                            </p>
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            {isAdmin && (
+                              <div className="text-right mr-2">
+                                <span className="font-serif font-bold text-gold block">
+                                  {currencySymbol}{b.totalAmount}
+                                </span>
+                                <span className="text-xxs uppercase text-muted">{b.paymentStatus}</span>
+                              </div>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => setInspectBooking(b)}
+                              className="btn btn-outline btn-xs flex items-center gap-1"
+                            >
+                              <Eye size={13} />
+                              <span>Inspect</span>
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
                 </div>
               </div>
 
-              {/* Scrollable Full Booking List for Clicked Day */}
-              <div className="flex flex-col gap-3 max-h-96 overflow-y-auto pr-1">
-                {selectedDayBookings.length === 0 ? (
-                  <div className="text-center py-12 text-secondary text-sm">
-                    No {dayStatusFilter !== 'all' ? dayStatusFilter : ''} bookings scheduled on {formatDisplayDate(selectedDayStr)}.
-                  </div>
-                ) : (
-                  selectedDayBookings.map((b, index) => {
-                    const startLabel = new Date(b.startAt).toLocaleTimeString([], {
-                      hour: '2-digit',
-                      minute: '2-digit'
-                    });
-                    const endLabel = new Date(b.endAt).toLocaleTimeString([], {
-                      hour: '2-digit',
-                      minute: '2-digit'
-                    });
-
-                    return (
-                      <div
-                        key={b._id}
-                        className="p-3.5 rounded-lg bg-secondary border border-color flex items-center justify-between flex-wrap gap-3"
-                      >
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-2 flex-wrap mb-1">
-                            <span className="badge badge-gold text-xxs font-mono">#{index + 1}</span>
-                            <span className="font-mono font-bold text-sm text-main flex items-center gap-1">
-                              <Clock size={13} className="text-gold" />
-                              {startLabel} – {endLabel} ({b.durationMinutes}m{b.extraMinutes > 0 ? ` +${b.extraMinutes}m` : ''})
-                            </span>
-                            <span className={`badge ${renderStatusBadge(b.bookingStatus)} text-xxs uppercase`}>
-                              {b.bookingStatus}
-                            </span>
-                          </div>
-
-                          <div className="flex items-center gap-4 flex-wrap text-xs text-secondary mt-1">
-                            <span className="font-bold text-main flex items-center gap-1">
-                              <User size={12} className="text-gold" /> {b.customerName}
-                            </span>
-                            <span className="flex items-center gap-1">
-                              <Phone size={12} /> {b.customerPhone}
-                            </span>
-                            <span className="flex items-center gap-1">
-                              <Layers size={12} className="text-gold" />
-                              {b.gameId?.name || 'Game'} • <strong className="text-gold">{b.resourceId?.name || 'Table'}</strong>
-                            </span>
-                          </div>
-
-                          <p className="text-xxs text-muted font-mono mt-1">
-                            {b.orderId || b.bookingReference}
-                            {b.orderId && ` (${b.bookingReference})`}
-                          </p>
-                        </div>
-
-                        <div className="flex items-center gap-2">
-                          {isAdmin && (
-                            <div className="text-right mr-2">
-                              <span className="font-serif font-bold text-gold block">
-                                {currencySymbol}{b.totalAmount}
-                              </span>
-                              <span className="text-xxs uppercase text-muted">{b.paymentStatus}</span>
-                            </div>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => setInspectBooking(b)}
-                            className="btn btn-outline btn-xs flex items-center gap-1"
-                          >
-                            <Eye size={13} />
-                            <span>Inspect</span>
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })
-                )}
+              <div className="modal-footer">
+                <button
+                  type="button"
+                  onClick={() => setSelectedDayStr(null)}
+                  className="btn btn-outline btn-sm"
+                >
+                  Close Window
+                </button>
               </div>
             </div>
+          </div>,
+          document.body
+        )}
 
-            <div className="modal-footer">
-              <button
-                type="button"
-                onClick={() => setSelectedDayStr(null)}
-                className="btn btn-outline btn-sm"
-              >
-                Close Window
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Inspect Booking Modal */}
-      {inspectBooking && (
-        <div className="modal-overlay" onClick={() => setInspectBooking(null)}>
-          <div className="modal-content" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <h3 className="font-serif font-bold text-lg text-gold">
-                Reservation: {inspectBooking.orderId || inspectBooking.bookingReference}
-              </h3>
-              <button type="button" onClick={() => setInspectBooking(null)} className="btn btn-outline btn-sm">
-                ✕
-              </button>
-            </div>
-
-            <div className="modal-body text-sm flex flex-col gap-3">
-              <div className="p-3 bg-secondary rounded border border-color">
-                <p className="font-bold text-main">{inspectBooking.customerName}</p>
-                <p className="text-xs text-secondary">{inspectBooking.customerPhone} • {inspectBooking.customerEmail}</p>
+      {/* Inspect Booking Modal (Portaled above sidebar & navbar) */}
+      {inspectBooking &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="modal-overlay" onClick={() => setInspectBooking(null)}>
+            <div className="modal-content" onClick={(e) => e.stopPropagation()}>
+              <div className="modal-header">
+                <h3 className="font-serif font-bold text-lg text-gold truncate">
+                  Reservation: {inspectBooking.orderId || inspectBooking.bookingReference}
+                </h3>
+                <button type="button" onClick={() => setInspectBooking(null)} className="btn btn-outline btn-sm">
+                  ✕
+                </button>
               </div>
 
-              <div className="flex justify-between py-1 border-b border-color">
-                <span className="text-secondary">Game &amp; Table:</span>
-                <span className="font-bold text-gold">
-                  {inspectBooking.gameId?.name} ({inspectBooking.resourceId?.name})
-                </span>
-              </div>
-              <div className="flex justify-between py-1 border-b border-color">
-                <span className="text-secondary">Start Time:</span>
-                <span className="font-bold">
-                  {new Date(inspectBooking.startAt).toLocaleString('en-IN')}
-                </span>
-              </div>
-              <div className="flex justify-between py-1 border-b border-color">
-                <span className="text-secondary">Duration:</span>
-                <span className="font-bold">{inspectBooking.durationMinutes} Minutes</span>
-              </div>
-              <div className="flex justify-between py-1 border-b border-color">
-                <span className="text-secondary">Status:</span>
-                <span className={`badge ${renderStatusBadge(inspectBooking.bookingStatus)} uppercase`}>
-                  {inspectBooking.bookingStatus}
-                </span>
-              </div>
-              {isAdmin && (
-                <div className="flex justify-between py-1 border-b border-color">
-                  <span className="text-secondary">Total Amount:</span>
-                  <span className="font-serif font-bold text-gold text-lg">
-                    {currencySymbol}{inspectBooking.totalAmount}
+              <div className="modal-body text-sm flex flex-col gap-3">
+                <div className="p-3 bg-secondary rounded border border-color">
+                  <p className="font-bold text-main">{inspectBooking.customerName}</p>
+                  <p className="text-xs text-secondary">{inspectBooking.customerPhone} • {inspectBooking.customerEmail}</p>
+                </div>
+
+                <div className="flex justify-between py-1 border-b border-color gap-2">
+                  <span className="text-secondary">Game &amp; Table:</span>
+                  <span className="font-bold text-gold text-right">
+                    {inspectBooking.gameId?.name} ({inspectBooking.resourceId?.name})
                   </span>
                 </div>
-              )}
-            </div>
+                <div className="flex justify-between py-1 border-b border-color gap-2">
+                  <span className="text-secondary">Start Time:</span>
+                  <span className="font-bold text-right">
+                    {formatVenueDateTime(inspectBooking.startAt)}
+                  </span>
+                </div>
+                <div className="flex justify-between py-1 border-b border-color gap-2">
+                  <span className="text-secondary">Duration:</span>
+                  <span className="font-bold">{inspectBooking.durationMinutes} Minutes</span>
+                </div>
+                <div className="flex justify-between py-1 border-b border-color gap-2">
+                  <span className="text-secondary">Status:</span>
+                  <span className={`badge ${renderStatusBadge(inspectBooking.bookingStatus)} uppercase`}>
+                    {inspectBooking.bookingStatus}
+                  </span>
+                </div>
+                {isAdmin && (
+                  <div className="flex justify-between py-1 border-b border-color gap-2">
+                    <span className="text-secondary">Total Amount:</span>
+                    <span className="font-serif font-bold text-gold text-lg">
+                      {currencySymbol}{inspectBooking.totalAmount}
+                    </span>
+                  </div>
+                )}
+              </div>
 
-            <div className="modal-footer">
-              <button
-                type="button"
-                onClick={() => setInspectBooking(null)}
-                className="btn btn-outline btn-sm"
-              >
-                Close
-              </button>
+              <div className="modal-footer">
+                <button
+                  type="button"
+                  onClick={() => setInspectBooking(null)}
+                  className="btn btn-outline btn-sm"
+                >
+                  Close
+                </button>
+              </div>
             </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
     </div>
   );
 };

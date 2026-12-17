@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { useSettings } from '../context/SettingsContext';
 import { useSessionTimer } from '../context/SessionTimerContext';
 import { saveGuestBookingRef } from '../utils/guestBookingsStorage';
+import { toVenueYMD, VENUE_TIMEZONE } from '../utils/venueDate';
 import { getGames, getCachedGames } from '../services/gameService';
 import {
   getAvailability,
@@ -37,21 +38,16 @@ const formatDurationLabel = (mins) => {
 
 const formatDatePill = (dateStr, index) => {
   const [y, m, d] = dateStr.split('-').map(Number);
-  const dt = new Date(y, m - 1, d);
-  const weekday = dt.toLocaleDateString('en-US', { weekday: 'short' });
+  const dt = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
+  const weekday = dt.toLocaleDateString('en-US', { weekday: 'short', timeZone: VENUE_TIMEZONE });
   return {
     top: index === 0 ? 'Today' : weekday,
     num: d,
-    bottom: index === 0 ? weekday : dt.toLocaleDateString('en-US', { month: 'short' })
+    bottom: index === 0 ? weekday : dt.toLocaleDateString('en-US', { month: 'short', timeZone: VENUE_TIMEZONE })
   };
 };
 
-const formatLocalYMD = (dt) => {
-  const y = dt.getFullYear();
-  const m = String(dt.getMonth() + 1).padStart(2, '0');
-  const d = String(dt.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-};
+const formatLocalYMD = (dt) => toVenueYMD(dt);
 
 const formatDisplayTime = (time24) => {
   if (!time24) return '';
@@ -167,22 +163,19 @@ const Booking = () => {
   };
 
   // Date pills list (strictly latest 4 days: Today + next 3 days)
-  const todayStr = formatLocalYMD(new Date());
+  const todayStr = toVenueYMD(new Date());
   const maxDays = Math.min(selectedGame?.advanceBookingDays || 3, 3);
-  const maxDate = new Date();
-  maxDate.setDate(maxDate.getDate() + maxDays);
-  const maxDateStr = formatLocalYMD(maxDate);
+  const [todayY, todayM, todayD] = todayStr.split('-').map(Number);
+  const maxDateStr = toVenueYMD(new Date(Date.UTC(todayY, todayM - 1, todayD + maxDays, 12, 0, 0)));
 
   const datePillOptions = useMemo(() => {
     const list = [];
     const count = Math.min(maxDays + 1, 4);
     for (let i = 0; i < count; i++) {
-      const dt = new Date();
-      dt.setDate(dt.getDate() + i);
-      list.push(formatLocalYMD(dt));
+      list.push(toVenueYMD(new Date(Date.UTC(todayY, todayM - 1, todayD + i, 12, 0, 0))));
     }
     return list;
-  }, [maxDays]);
+  }, [maxDays, todayY, todayM, todayD]);
 
   // Clamp selectedDate inside the 4-day booking window if needed
   useEffect(() => {
@@ -216,10 +209,12 @@ const Booking = () => {
           const [selY, selM, selD] = selectedDate.split('-').map(Number);
           const filteredList = rawList.filter((slot) => {
             if (!slot?.time) return false;
+            if (slot.startAt) {
+              return new Date(slot.startAt).getTime() > nowMs;
+            }
             const [hh, mm] = slot.time.split(':').map(Number);
-            const localSlotStartMs = new Date(selY, selM - 1, selD, hh, mm, 0, 0).getTime();
-            const apiSlotStartMs = slot.startAt ? new Date(slot.startAt).getTime() : localSlotStartMs;
-            return localSlotStartMs > nowMs && apiSlotStartMs > nowMs;
+            const fallbackStartMs = new Date(selY, selM - 1, selD, hh, mm, 0, 0).getTime();
+            return fallbackStartMs > nowMs;
           });
           setGameResources(res.data.resources || []);
 
@@ -271,7 +266,7 @@ const Booking = () => {
     };
 
     fetchPrice();
-  }, [selectedGame, selectedSlot, selectedDuration, selectedResource, promoCode]);
+  }, [selectedGame, selectedDate, selectedSlot, selectedDuration, selectedResource, promoCode]);
 
   const handleOpenDetailsPopup = () => {
     if (!selectedGame || !selectedDuration || !selectedSlot) {
@@ -369,10 +364,11 @@ const Booking = () => {
 
   const formattedSelectedDate = useMemo(() => {
     const [y, m, d] = selectedDate.split('-').map(Number);
-    return new Date(y, m - 1, d).toLocaleDateString('en-US', {
+    return new Date(Date.UTC(y, m - 1, d, 12, 0, 0)).toLocaleDateString('en-US', {
       weekday: 'short',
       day: 'numeric',
-      month: 'short'
+      month: 'short',
+      timeZone: VENUE_TIMEZONE
     });
   }, [selectedDate]);
 

@@ -14,6 +14,7 @@ import { useSettings } from '../context/SettingsContext';
 import { useSessionTimer } from '../context/SessionTimerContext';
 import LatestBookingCard from '../components/booking/LatestBookingCard';
 import { getGuestBookingRefs, saveGuestBookingRef } from '../utils/guestBookingsStorage';
+import { toVenueYMD, formatVenueDate, formatVenueTime } from '../utils/venueDate';
 import {
   CalendarCheck,
   Clock,
@@ -42,13 +43,7 @@ const formatSlotDisplayTime = (time24) => {
   return `${h}:${mStr} ${ampm}`;
 };
 
-const toLocalDateInput = (dateObj) => {
-  const d = new Date(dateObj);
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
-};
+const toLocalDateInput = (dateObj) => toVenueYMD(dateObj);
 
 const MyBookings = () => {
   const { isAuthenticated } = useAuth();
@@ -273,11 +268,14 @@ const MyBookings = () => {
 
   const now = new Date();
   const todayStr = toLocalDateInput(now);
-  const maxDays =
+  const maxDays = Math.min(
     reschedulingBooking?.gameId?.advanceBookingDays ||
-    settings?.bookingSettings?.maxAdvanceDays ||
-    14;
-  const maxDateStr = toLocalDateInput(new Date(now.getTime() + maxDays * 24 * 60 * 60 * 1000));
+      settings?.bookingSettings?.maxAdvanceDays ||
+      3,
+    3
+  );
+  const [tY, tM, tD] = todayStr.split('-').map(Number);
+  const maxDateStr = toVenueYMD(new Date(Date.UTC(tY, tM - 1, tD + maxDays, 12, 0, 0)));
 
   const filteredBookings = bookings.filter((b) => {
     const startDt = new Date(b.startAt);
@@ -504,8 +502,8 @@ const MyBookings = () => {
                           </span>
                         </div>
                         <p className="text-xs text-secondary truncate mt-0.5">
-                          {start.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })} •{' '}
-                          {start.toLocaleTimeString('en-IN', { timeStyle: 'short' })}
+                          {formatVenueDate(start, { weekday: 'short', day: 'numeric', month: 'short' })} •{' '}
+                          {formatVenueTime(start)}
                           <span className="font-mono text-gold font-bold ml-2">
                             {b.orderId || b.bookingReference}
                           </span>
@@ -558,7 +556,7 @@ const MyBookings = () => {
                       <div className="flex items-center gap-4 text-xs text-secondary flex-wrap">
                         <span className="flex items-center gap-1">
                           <Clock size={13} className="text-gold" />
-                          {start.toLocaleTimeString('en-IN', { timeStyle: 'short' })} – {end.toLocaleTimeString('en-IN', { timeStyle: 'short' })} ({b.durationMinutes}m)
+                          {formatVenueTime(start)} – {formatVenueTime(end)} ({b.durationMinutes}m)
                         </span>
                         <span className="badge badge-gold" style={{ fontSize: '0.65rem' }}>
                           {b.paymentStatus === 'paid'

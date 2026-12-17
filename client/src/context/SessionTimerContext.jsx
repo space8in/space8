@@ -20,6 +20,9 @@ const SessionTimerContext = createContext(null);
 export const SessionTimerProvider = ({ children }) => {
   const { user, isAuthenticated } = useAuth();
   const { currencySymbol } = useSettings();
+  const isOperationsUser = Boolean(
+    isAuthenticated && (user?.role === 'admin' || user?.role === 'staff')
+  );
   const [activeSessions, setActiveSessions] = useState([]);
   const [latestBooking, setLatestBooking] = useState(null);
   const [loadingSessions, setLoadingSessions] = useState(false);
@@ -32,43 +35,44 @@ export const SessionTimerProvider = ({ children }) => {
   // Keep track of which sessions have already triggered sound alert during this lifecycle for this client
   const alertedBookingsRef = useRef(new Set());
 
-  // Fetch active sessions and latest booking (supports logged-in & guest browsers)
+  // Fetch active sessions and latest booking
+  // Only Admin/Staff poll live session timers & alerts; customers only receive their booking/bill summary.
   const refreshSessions = useCallback(async () => {
-    if (!isAuthenticated) {
-      const guestRefs = getGuestBookingRefs();
-      if (guestRefs.length === 0) {
-        setActiveSessions([]);
-        setLatestBooking(null);
+    if (!isOperationsUser) {
+      setActiveSessions([]);
+      setExpiredAlerts([]);
+      setActiveAlertSession(null);
+
+      if (!isAuthenticated) {
+        const guestRefs = getGuestBookingRefs();
+        if (guestRefs.length === 0) {
+          setLatestBooking(null);
+          return;
+        }
+        try {
+          const res = await getBookingByIdentifier(guestRefs[0]).catch(() => null);
+          if (res?.success && res.data && res.data.bookingStatus !== 'cancelled') {
+            setLatestBooking(res.data);
+          } else {
+            setLatestBooking(null);
+          }
+        } catch {
+          setLatestBooking(null);
+        }
         return;
       }
-      try {
-        const results = await Promise.all(
-          guestRefs.slice(0, 5).map((ref) =>
-            getBookingByIdentifier(ref).catch(() => null)
-          )
-        );
-        const found = results
-          .filter((r) => r?.success && r.data && r.data.bookingStatus !== 'cancelled')
-          .map((r) => r.data);
 
-        if (found.length > 0) {
-          setLatestBooking(found[0]);
-          const activeGuest = found.filter(
-            (b) =>
-              ['confirmed', 'in_progress'].includes(b.bookingStatus) ||
-              b.sessionStatus === 'in_progress'
-          );
-          setActiveSessions(activeGuest);
-        } else {
-          setLatestBooking(null);
-          setActiveSessions([]);
+      try {
+        const latestRes = await getLatestBooking().catch(() => ({ success: false, data: null }));
+        if (latestRes.success) {
+          setLatestBooking(latestRes.data || null);
         }
       } catch {
-        setLatestBooking(null);
-        setActiveSessions([]);
+        // Quiet fail
       }
       return;
     }
+
     try {
       const [sessionsRes, latestRes] = await Promise.all([
         getActiveSessions().catch(() => ({ success: false, data: [] })),
@@ -100,25 +104,26 @@ export const SessionTimerProvider = ({ children }) => {
     } catch (err) {
       // Quiet fail
     }
-  }, [isAuthenticated]);
+  }, [isAuthenticated, isOperationsUser]);
 
-  // Fast polling (every 5 seconds) to catch timer ends and admin completions in near real-time
+  // Poll every 5 seconds for Admin/Staff; refresh cleanly when user auth changes
   useEffect(() => {
     refreshSessions();
+    if (!isOperationsUser) return undefined;
     const interval = setInterval(refreshSessions, 5000);
     return () => clearInterval(interval);
-  }, [refreshSessions]);
+  }, [refreshSessions, isOperationsUser]);
 
-  // Request browser notification permission once logged in
+  // Request browser notification permission ONLY for Admin / Staff operations accounts
   useEffect(() => {
-    if (isAuthenticated) {
+    if (isOperationsUser) {
       requestNotificationPermission();
     }
-  }, [isAuthenticated]);
+  }, [isOperationsUser]);
 
-  // Core ticker: checks every second for any session that just ended or completed
+  // Core ticker: Admin / Staff only — never trigger session popups, sounds, or alerts for customers
   useEffect(() => {
-    if (!activeSessions || activeSessions.length === 0) return;
+    if (!isOperationsUser || !activeSessions || activeSessions.length === 0) return;
 
     const timer = setInterval(() => {
       const now = new Date().getTime();
@@ -258,7 +263,7 @@ export const SessionTimerProvider = ({ children }) => {
     }, 1000);
 
     return () => clearInterval(timer);
-  }, [activeSessions, soundEnabled, user, currencySymbol]);
+  }, [isOperationsUser, activeSessions, soundEnabled, user, currencySymbol]);
 
   // Actions
   const handleStartSession = async (bookingId) => {
