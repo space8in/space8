@@ -114,6 +114,9 @@ const runE2E = async () => {
     if (chessStillPresent) {
       throw new Error(`Deprecated chess game still visible: ${chessStillPresent.name}`);
     }
+    if (!String(gamesRes.data.data[0].slug || '').includes('8-ball')) {
+      throw new Error(`Expected 8-Ball Pool to be listed first, got: ${gamesRes.data.data[0].name}`);
+    }
     const snookerGame = gamesRes.data.data.find(g => g.slug === 'snooker-championship') || gamesRes.data.data[0];
     console.log(`  ✅ 5. Public games catalog loaded (${gamesRes.data.data.length} games active)`);
 
@@ -232,7 +235,25 @@ const runE2E = async () => {
     if (!guestCancelRes.ok || guestCancelRes.data.data.bookingStatus !== 'cancelled') {
       throw new Error(`Guest self-cancel failed: ${JSON.stringify(guestCancelRes.data)}`);
     }
-    console.log(`  ✅ 8. Guest booking without login (${guestBookRes.data.data.orderId}), ticket lookup & guest cancel verified`);
+    const badNameRes = await request(
+      'POST',
+      '/api/bookings',
+      { ...guestPayload, customerName: '1', customerPhone: '+91 97777 66666' },
+      null
+    );
+    if (badNameRes.status !== 400) {
+      throw new Error(`Invalid guest name was not rejected! Status: ${badNameRes.status}`);
+    }
+    const badPhoneRes = await request(
+      'POST',
+      '/api/bookings',
+      { ...guestPayload, customerName: 'Valid Player', customerPhone: '12345' },
+      null
+    );
+    if (badPhoneRes.status !== 400) {
+      throw new Error(`Invalid guest phone was not rejected! Status: ${badPhoneRes.status}`);
+    }
+    console.log(`  ✅ 8. Guest booking without login (${guestBookRes.data.data.orderId}), validation checks, ticket lookup & guest cancel verified`);
 
     // 9. Authenticated Customer Reservation WITHOUT providing personal details (auto-filled from user profile)
     const bookingPayload = {
@@ -428,10 +449,26 @@ const runE2E = async () => {
     }
     console.log(`  ✅ 15b. Admin cancelled booking for shop issue & refunded ₹${cancelRefundRes.data.data.refundAmount} via ${cancelRefundRes.data.data.refundMode.toUpperCase()}`);
 
-    // 16. Admin Dashboard Statistics
+    // 16. Admin Dashboard Statistics, Collected/Pending Amounts, Filters & Pagination
     const adminStats = await request('GET', '/api/admin/dashboard/stats', null, adminToken);
-    if (!adminStats.ok || !adminStats.data.stats) throw new Error('Admin stats failed');
-    console.log(`  ✅ 16. Admin dashboard live KPIs verified (Active Games: ${adminStats.data.stats.activeGames}, Total Bookings: ${adminStats.data.stats.totalBookings})`);
+    if (
+      !adminStats.ok ||
+      !adminStats.data.stats ||
+      typeof adminStats.data.stats.collectedAmount !== 'number' ||
+      typeof adminStats.data.stats.pendingAmount !== 'number'
+    ) {
+      throw new Error('Admin dashboard collected/pending stats missing');
+    }
+    const manualDashList = await request(
+      'GET',
+      '/api/admin/dashboard/bookings?source=manual&paymentMode=cash&page=1&limit=5',
+      null,
+      adminToken
+    );
+    if (!manualDashList.ok || !Array.isArray(manualDashList.data.data) || manualDashList.data.totalPages < 1) {
+      throw new Error(`Admin dashboard filtered pagination failed: ${JSON.stringify(manualDashList.data)}`);
+    }
+    console.log(`  ✅ 16. Admin dashboard live KPIs, Collected/Pending totals, UPI/Cash/Manual/Site filters & pagination verified (Collected: ₹${adminStats.data.stats.collectedAmount}, Pending: ₹${adminStats.data.stats.pendingAmount})`);
 
     // 17. Admin Adds a New Game (Dynamic Game Management)
     const newGameRes = await request('POST', '/api/games/admin', {

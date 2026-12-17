@@ -2,24 +2,29 @@ import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import {
   getDashboardStats,
+  getDashboardBookings,
   getRevenueChart,
   getPopularGames
 } from '../../services/adminService';
 import { useSettings } from '../../context/SettingsContext';
 import { useAuth } from '../../context/AuthContext';
+import { formatVenueDate, formatVenueTime } from '../../utils/venueDate';
 import {
   CalendarCheck,
   DollarSign,
   Gamepad2,
   Layers,
-  Users,
-  TrendingUp,
   Clock,
   CheckCircle2,
-  XCircle,
   PlusCircle,
-  Calendar,
-  ExternalLink
+  Wallet,
+  Hourglass,
+  Smartphone,
+  Banknote,
+  Globe,
+  UserCheck,
+  ChevronLeft,
+  ChevronRight
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -45,18 +50,45 @@ const AdminDashboard = () => {
   const [statusBreakdown, setStatusBreakdown] = useState([]);
   const [loading, setLoading] = useState(true);
 
+  // Dashboard Counter Filters & Pagination
+  const [sourceFilter, setSourceFilter] = useState('all'); // 'all' | 'website' | 'manual'
+  const [paymentModeFilter, setPaymentModeFilter] = useState('all'); // 'all' | 'upi' | 'cash'
+  const [paymentStatusFilter, setPaymentStatusFilter] = useState('all'); // 'all' | 'paid' | 'unpaid'
+  const [counterPage, setCounterPage] = useState(1);
+  const [counterBookings, setCounterBookings] = useState([]);
+  const [counterTotalCount, setCounterTotalCount] = useState(0);
+  const [counterTotalPages, setCounterTotalPages] = useState(1);
+  const [loadingCounters, setLoadingCounters] = useState(false);
+
+  // Initial load for charts + KPIs
   useEffect(() => {
-    const fetchDashboard = async () => {
+    const fetchInitial = async () => {
       setLoading(true);
       try {
         const requests = [
-          getDashboardStats(),
+          getDashboardStats({
+            source: sourceFilter,
+            paymentMode: paymentModeFilter,
+            paymentStatus: paymentStatusFilter
+          }),
+          getDashboardBookings({
+            source: sourceFilter,
+            paymentMode: paymentModeFilter,
+            paymentStatus: paymentStatusFilter,
+            page: counterPage,
+            limit: 6
+          }),
           isAdmin ? getRevenueChart() : Promise.resolve({ success: false, data: [] }),
           getPopularGames()
         ];
-        const [statsRes, revRes, popRes] = await Promise.all(requests);
+        const [statsRes, listRes, revRes, popRes] = await Promise.all(requests);
 
         if (statsRes.success) setStats(statsRes.stats);
+        if (listRes.success) {
+          setCounterBookings(listRes.data || []);
+          setCounterTotalCount(listRes.totalCount || 0);
+          setCounterTotalPages(listRes.totalPages || 1);
+        }
         if (revRes.success) setRevenueTrend(revRes.data);
         if (popRes.success) {
           setPopularGames(popRes.popularGames || []);
@@ -69,8 +101,59 @@ const AdminDashboard = () => {
       }
     };
 
-    fetchDashboard();
+    fetchInitial();
   }, [isAdmin]);
+
+  // Refetch filtered KPI stats & paginated counter ledger when filters or page change
+  useEffect(() => {
+    if (loading) return;
+    const refreshFiltered = async () => {
+      setLoadingCounters(true);
+      try {
+        const [statsRes, listRes] = await Promise.all([
+          getDashboardStats({
+            source: sourceFilter,
+            paymentMode: paymentModeFilter,
+            paymentStatus: paymentStatusFilter
+          }),
+          getDashboardBookings({
+            source: sourceFilter,
+            paymentMode: paymentModeFilter,
+            paymentStatus: paymentStatusFilter,
+            page: counterPage,
+            limit: 6
+          })
+        ]);
+        if (statsRes.success) setStats(statsRes.stats);
+        if (listRes.success) {
+          setCounterBookings(listRes.data || []);
+          setCounterTotalCount(listRes.totalCount || 0);
+          setCounterTotalPages(listRes.totalPages || 1);
+        }
+      } catch (err) {
+        console.error('Failed to update filtered dashboard counters:', err);
+      } finally {
+        setLoadingCounters(false);
+      }
+    };
+
+    refreshFiltered();
+  }, [sourceFilter, paymentModeFilter, paymentStatusFilter, counterPage]);
+
+  const handleSourceChange = (val) => {
+    setSourceFilter(val);
+    setCounterPage(1);
+  };
+
+  const handlePaymentModeChange = (val) => {
+    setPaymentModeFilter(val);
+    setCounterPage(1);
+  };
+
+  const handlePaymentStatusChange = (val) => {
+    setPaymentStatusFilter(val);
+    setCounterPage(1);
+  };
 
   const STATUS_COLORS = {
     Confirmed: '#25855A',
@@ -83,7 +166,7 @@ const AdminDashboard = () => {
   return (
     <div className="admin-dashboard-page">
       {/* Header */}
-      <div className="flex items-center justify-between mb-8 flex-wrap gap-4">
+      <div className="flex items-center justify-between mb-6 flex-wrap gap-4">
         <div>
           <span className="badge badge-gold mb-1">
             {isAdmin ? 'Live Intelligence' : 'Operations Overview'}
@@ -92,7 +175,7 @@ const AdminDashboard = () => {
             {isAdmin ? 'Executive Lounge Dashboard' : 'Staff Operations Dashboard'}
           </h1>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 flex-wrap">
           {hasPermission('bookings') && (
             <Link to="/admin/bookings" className="btn btn-outline btn-sm">
               <CalendarCheck size={16} />
@@ -108,33 +191,141 @@ const AdminDashboard = () => {
         </div>
       </div>
 
+      {/* Dashboard Filters Bar (UPI, Cash, Manual Booking, Booked via Site) */}
+      <div className="card p-4 mb-6">
+        <div className="flex items-center justify-between flex-wrap gap-3">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="text-xs font-bold uppercase tracking-wider text-muted mr-1">
+              Booking Source:
+            </span>
+            {[
+              { id: 'all', label: 'All Bookings', icon: CalendarCheck },
+              {
+                id: 'website',
+                label: `Site (${stats?.websiteBookingsCount ?? 0})`,
+                icon: Globe
+              },
+              {
+                id: 'manual',
+                label: `Manual (${stats?.manualBookingsCount ?? 0})`,
+                icon: UserCheck
+              }
+            ].map((item) => {
+              const Icon = item.icon;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => handleSourceChange(item.id)}
+                  className={`btn btn-xs flex items-center gap-1 ${
+                    sourceFilter === item.id ? 'btn-gold font-bold' : 'btn-outline'
+                  }`}
+                >
+                  <Icon size={13} />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {isAdmin && (
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-xs font-bold uppercase tracking-wider text-muted mr-1">
+                Payment:
+              </span>
+              {[
+                { id: 'all', label: 'All Modes', icon: DollarSign },
+                {
+                  id: 'upi',
+                  label: `UPI (${stats?.upiCount ?? 0})`,
+                  icon: Smartphone
+                },
+                {
+                  id: 'cash',
+                  label: `Cash (${stats?.cashCount ?? 0})`,
+                  icon: Banknote
+                }
+              ].map((m) => {
+                const Icon = m.icon;
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => handlePaymentModeChange(m.id)}
+                    className={`btn btn-xs flex items-center gap-1 ${
+                      paymentModeFilter === m.id ? 'btn-primary font-bold' : 'btn-outline'
+                    }`}
+                  >
+                    <Icon size={13} />
+                    <span>{m.label}</span>
+                  </button>
+                );
+              })}
+
+              <select
+                value={paymentStatusFilter}
+                onChange={(e) => handlePaymentStatusChange(e.target.value)}
+                className="form-select text-xs"
+                style={{ width: 'auto', height: '30px', padding: '0 0.65rem' }}
+              >
+                <option value="all">All Payment Status</option>
+                <option value="paid">Collected (Paid)</option>
+                <option value="unpaid">Pending (Unpaid)</option>
+              </select>
+            </div>
+          )}
+        </div>
+      </div>
+
       {loading ? (
         <div className="text-center py-20 text-muted">Calculating real-time database analytics...</div>
       ) : (
         <>
           {/* Key KPI Cards Grid */}
-          <div className={`grid grid-cols-1 sm-grid-cols-2 ${isAdmin ? 'lg-grid-cols-4' : 'lg-grid-cols-3'} gap-6 mb-8`}>
-            {/* Total Today Bookings */}
-            <div className="kpi-card">
-              <div>
-                <p className="text-xs text-muted uppercase font-bold tracking-wider">Today's Bookings</p>
-                <h3 className="text-3xl font-serif font-bold text-main mt-1">
-                  {stats?.totalBookingsToday || 0}
-                </h3>
-                <span className="text-xs text-gold flex items-center gap-1 mt-1">
-                  <Clock size={12} /> {stats?.upcomingBookings || 0} Upcoming
-                </span>
+          <div className={`grid grid-cols-1 sm-grid-cols-2 ${isAdmin ? 'lg-grid-cols-3' : 'lg-grid-cols-3'} gap-5 mb-8`}>
+            {/* Collected Amount - STRICTLY ADMIN ONLY */}
+            {isAdmin && (
+              <div className="kpi-card">
+                <div>
+                  <p className="text-xs text-muted uppercase font-bold tracking-wider">Collected Amount</p>
+                  <h3 className="text-3xl font-serif font-bold text-success mt-1">
+                    {currencySymbol}{stats?.collectedAmount || 0}
+                  </h3>
+                  <span className="text-xs text-secondary mt-1 block">
+                    UPI: <strong className="text-main">{currencySymbol}{stats?.upiCollectedAmount || 0}</strong>
+                    {' • '}
+                    Cash: <strong className="text-main">{currencySymbol}{stats?.cashCollectedAmount || 0}</strong>
+                  </span>
+                </div>
+                <div className="kpi-icon-box text-success">
+                  <Wallet size={24} />
+                </div>
               </div>
-              <div className="kpi-icon-box">
-                <CalendarCheck size={24} />
+            )}
+
+            {/* Pending Amount - STRICTLY ADMIN ONLY */}
+            {isAdmin && (
+              <div className="kpi-card">
+                <div>
+                  <p className="text-xs text-muted uppercase font-bold tracking-wider">Pending Amount</p>
+                  <h3 className="text-3xl font-serif font-bold text-warning mt-1">
+                    {currencySymbol}{stats?.pendingAmount || 0}
+                  </h3>
+                  <span className="text-xs text-secondary mt-1 block">
+                    {stats?.unpaidBookingsCount || 0} Unpaid / Pay-After-Play Bookings
+                  </span>
+                </div>
+                <div className="kpi-icon-box text-warning">
+                  <Hourglass size={24} />
+                </div>
               </div>
-            </div>
+            )}
 
             {/* Today's Revenue - STRICTLY ADMIN ONLY */}
             {isAdmin && (
               <div className="kpi-card">
                 <div>
-                  <p className="text-xs text-muted uppercase font-bold tracking-wider">Today's Revenue</p>
+                  <p className="text-xs text-muted uppercase font-bold tracking-wider">Today&apos;s Revenue</p>
                   <h3 className="text-3xl font-serif font-bold text-gold mt-1">
                     {currencySymbol}{stats?.todayRevenue || 0}
                   </h3>
@@ -147,6 +338,22 @@ const AdminDashboard = () => {
                 </div>
               </div>
             )}
+
+            {/* Total Today Bookings */}
+            <div className="kpi-card">
+              <div>
+                <p className="text-xs text-muted uppercase font-bold tracking-wider">Today&apos;s Bookings</p>
+                <h3 className="text-3xl font-serif font-bold text-main mt-1">
+                  {stats?.totalBookingsToday || 0}
+                </h3>
+                <span className="text-xs text-gold flex items-center gap-1 mt-1">
+                  <Clock size={12} /> {stats?.upcomingBookings || 0} Upcoming • Site: {stats?.websiteBookingsCount || 0} / Manual: {stats?.manualBookingsCount || 0}
+                </span>
+              </div>
+              <div className="kpi-icon-box">
+                <CalendarCheck size={24} />
+              </div>
+            </div>
 
             {/* Table / Station Availability Right Now */}
             <div className="kpi-card">
@@ -167,7 +374,7 @@ const AdminDashboard = () => {
             {/* Active Games & Members */}
             <div className="kpi-card">
               <div>
-                <p className="text-xs text-muted uppercase font-bold tracking-wider">Active Games & Members</p>
+                <p className="text-xs text-muted uppercase font-bold tracking-wider">Active Games &amp; Members</p>
                 <h3 className="text-3xl font-serif font-bold text-main mt-1">
                   {stats?.activeGames || 0} Games
                 </h3>
@@ -179,6 +386,143 @@ const AdminDashboard = () => {
                 <Gamepad2 size={24} />
               </div>
             </div>
+          </div>
+
+          {/* Paginated Booking & Collection Counters Ledger */}
+          <div className="card p-5 mb-8">
+            <div className="flex items-center justify-between flex-wrap gap-3 mb-4 pb-3 border-b border-color">
+              <div>
+                <h3 className="font-serif font-bold text-lg text-gold">
+                  Booking &amp; Collection Counters ({counterTotalCount})
+                </h3>
+                <p className="text-xs text-muted">
+                  Filtered by {sourceFilter === 'all' ? 'All Sources' : sourceFilter === 'manual' ? 'Manual Bookings' : 'Site Bookings'}
+                  {isAdmin && paymentModeFilter !== 'all' ? ` • ${paymentModeFilter.toUpperCase()}` : ''}
+                  {isAdmin && paymentStatusFilter !== 'all' ? ` • ${paymentStatusFilter === 'paid' ? 'Collected' : 'Pending'}` : ''}
+                </p>
+              </div>
+              <Link to="/admin/bookings" className="btn btn-outline btn-xs">
+                Open Full Bookings List
+              </Link>
+            </div>
+
+            {loadingCounters ? (
+              <div className="text-center py-10 text-xs text-muted">Loading counters...</div>
+            ) : counterBookings.length === 0 ? (
+              <div className="text-center py-10 text-xs text-secondary">
+                No reservations match the selected dashboard filters.
+              </div>
+            ) : (
+              <div className="table-responsive">
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th>Order / Ref</th>
+                      <th>Customer</th>
+                      <th>Game &amp; Table</th>
+                      <th>Schedule</th>
+                      <th>Source</th>
+                      {isAdmin && <th>Payment</th>}
+                      {isAdmin && <th className="text-right">Amount</th>}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {counterBookings.map((b) => {
+                      const isManual = b.resolvedSource === 'manual';
+                      const isPaid = b.paymentStatus === 'paid';
+                      return (
+                        <tr key={b._id}>
+                          <td>
+                            <span className="font-mono text-xs font-bold text-burgundy block">
+                              {b.orderId || b.bookingReference}
+                            </span>
+                            <span className="text-xxs uppercase text-muted">{b.bookingStatus}</span>
+                          </td>
+                          <td>
+                            <span className="font-bold text-sm text-main block">{b.customerName}</span>
+                            {b.customerPhone && (
+                              <span className="text-xs text-secondary">{b.customerPhone}</span>
+                            )}
+                          </td>
+                          <td>
+                            <span className="font-semibold text-sm text-main block">
+                              {b.gameId?.name || 'Game'}
+                            </span>
+                            <span className="text-xs text-gold">{b.resourceId?.name || 'Table'}</span>
+                          </td>
+                          <td>
+                            <span className="text-xs font-bold text-main block">
+                              {formatVenueDate(b.startAt, { day: 'numeric', month: 'short' })}
+                            </span>
+                            <span className="text-xs text-muted">
+                              {formatVenueTime(b.startAt)} ({b.durationMinutes}m)
+                            </span>
+                          </td>
+                          <td>
+                            <span
+                              className={`badge text-xxs uppercase ${
+                                isManual ? 'badge-gold' : 'badge-burgundy'
+                              }`}
+                            >
+                              {isManual ? 'Manual' : 'Site'}
+                            </span>
+                          </td>
+                          {isAdmin && (
+                            <td>
+                              {isPaid ? (
+                                <span className="badge badge-success text-xxs uppercase">
+                                  {(b.paymentMode || 'PAID').toUpperCase()} • Paid
+                                </span>
+                              ) : (
+                                <span className="badge badge-warning text-xxs uppercase">
+                                  Pending ({b.paymentStatus})
+                                </span>
+                              )}
+                            </td>
+                          )}
+                          {isAdmin && (
+                            <td className="text-right">
+                              <span className="font-serif font-bold text-gold">
+                                {currencySymbol}{isPaid ? b.amountReceived || b.totalAmount : b.totalAmount}
+                              </span>
+                            </td>
+                          )}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {/* Pagination Bar for Counters */}
+            {counterTotalPages > 1 && (
+              <div className="flex items-center justify-between flex-wrap gap-2 mt-4 pt-3 border-t border-color">
+                <span className="text-xs text-muted">
+                  Page {counterPage} of {counterTotalPages} ({counterTotalCount} total bookings)
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={counterPage <= 1 || loadingCounters}
+                    onClick={() => setCounterPage((p) => Math.max(1, p - 1))}
+                    className="btn btn-outline btn-xs flex items-center gap-1"
+                  >
+                    <ChevronLeft size={14} />
+                    <span>Prev</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={counterPage >= counterTotalPages || loadingCounters}
+                    onClick={() => setCounterPage((p) => Math.min(counterTotalPages, p + 1))}
+                    className="btn btn-outline btn-xs flex items-center gap-1"
+                  >
+                    <span>Next</span>
+                    <ChevronRight size={14} />
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Charts Row */}

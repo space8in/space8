@@ -5,7 +5,12 @@ import { useAuth } from '../context/AuthContext';
 import { useSettings } from '../context/SettingsContext';
 import { useSessionTimer } from '../context/SessionTimerContext';
 import { saveGuestBookingRef } from '../utils/guestBookingsStorage';
-import { toVenueYMD, VENUE_TIMEZONE } from '../utils/venueDate';
+import {
+  toVenueYMD,
+  VENUE_TIMEZONE,
+  validatePersonName,
+  validateMobilePhone
+} from '../utils/venueDate';
 import { getGames, getCachedGames } from '../services/gameService';
 import {
   getAvailability,
@@ -99,7 +104,6 @@ const Booking = () => {
   const [customerEmail, setCustomerEmail] = useState(user?.email || '');
   const [customerPhone, setCustomerPhone] = useState(user?.phone || '');
   const [accountPassword, setAccountPassword] = useState('');
-  const [bookingNotes, setBookingNotes] = useState('');
   const [promoCode, setPromoCode] = useState(searchParams.get('promo') || '');
 
   // Pricing & Submit State
@@ -285,8 +289,13 @@ const Booking = () => {
     }
 
     if (!isAuthenticated) {
-      if (!customerName.trim() || !customerPhone.trim()) {
-        toast.error('Please enter your Full Name and Mobile Number.');
+      if (!validatePersonName(customerName)) {
+        toast.error('Please enter a valid full name (at least 2 letters, no numbers).');
+        return;
+      }
+
+      if (!validateMobilePhone(customerPhone)) {
+        toast.error('Please enter a valid 10-digit mobile number (e.g. +91 98765 43210).');
         return;
       }
 
@@ -324,7 +333,6 @@ const Booking = () => {
         date: selectedDate,
         time: selectedSlot.time,
         durationMinutes: selectedDuration,
-        notes: bookingNotes.trim(),
         promoCode: promoCode.trim()
       };
 
@@ -865,11 +873,18 @@ const Booking = () => {
                                 <input
                                   type="text"
                                   required
+                                  minLength={2}
+                                  maxLength={60}
                                   placeholder="Your Name"
                                   value={customerName}
                                   onChange={(e) => setCustomerName(e.target.value)}
                                   className="form-control"
                                 />
+                                {customerName.trim() && !validatePersonName(customerName) && (
+                                  <span className="text-xxs text-danger font-semibold mt-1 block">
+                                    Enter at least 2 letters (no numbers).
+                                  </span>
+                                )}
                               </div>
                               <div className="form-group mb-0">
                                 <label className="form-label text-xs">Mobile Number *</label>
@@ -881,6 +896,11 @@ const Booking = () => {
                                   onChange={(e) => setCustomerPhone(e.target.value)}
                                   className="form-control"
                                 />
+                                {customerPhone.trim() && !validateMobilePhone(customerPhone) && (
+                                  <span className="text-xxs text-danger font-semibold mt-1 block">
+                                    Enter a valid 10-digit mobile number.
+                                  </span>
+                                )}
                               </div>
                             </div>
 
@@ -915,42 +935,30 @@ const Booking = () => {
                           </>
                         )}
 
-                        {/* Shared Promo Coupon & Notes (Works for BOTH Logged-in & Guest customers) */}
-                        <div className="grid grid-cols-1 md-grid-cols-2 gap-3">
-                          <div className="form-group mb-0">
-                            <label className="form-label text-xs flex items-center gap-1">
-                              <Tag size={12} className="text-gold" /> Promo / Coupon Code (Optional)
-                            </label>
-                            <input
-                              type="text"
-                              placeholder="e.g. CUE50 or LOUNGE20"
-                              value={promoCode}
-                              onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
-                              className="form-control font-mono uppercase"
-                            />
-                            {promoCode.trim() && pricingDetails && (
-                              pricingDetails.discountAmount > 0 ? (
-                                <span className="text-xxs mt-1 block font-semibold text-success">
-                                  {pricingDetails.promoMessage ||
-                                    `Coupon '${promoCode.trim()}' applied! Saving ${currencySymbol}${pricingDetails.discountAmount}.`}
-                                </span>
-                              ) : pricingDetails.promoStatus === 'invalid' && pricingDetails.promoMessage ? (
-                                <span className="text-xxs mt-1 block font-semibold text-danger">
-                                  {pricingDetails.promoMessage}
-                                </span>
-                              ) : null
-                            )}
-                          </div>
-                          <div className="form-group mb-0">
-                            <label className="form-label text-xs">Notes (Optional)</label>
-                            <input
-                              type="text"
-                              placeholder="Preferred cue or special request..."
-                              value={bookingNotes}
-                              onChange={(e) => setBookingNotes(e.target.value)}
-                              className="form-control"
-                            />
-                          </div>
+                        {/* Promo / Coupon Code (Works for BOTH Logged-in & Guest customers) */}
+                        <div className="form-group mb-0">
+                          <label className="form-label text-xs flex items-center gap-1">
+                            <Tag size={12} className="text-gold" /> Promo / Coupon Code (Optional)
+                          </label>
+                          <input
+                            type="text"
+                            placeholder="e.g. CUE50 or LOUNGE20"
+                            value={promoCode}
+                            onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
+                            className="form-control font-mono uppercase"
+                          />
+                          {promoCode.trim() && pricingDetails && (
+                            pricingDetails.discountAmount > 0 ? (
+                              <span className="text-xxs mt-1 block font-semibold text-success">
+                                {pricingDetails.promoMessage ||
+                                  `Coupon '${promoCode.trim()}' applied! Saving ${currencySymbol}${pricingDetails.discountAmount}.`}
+                              </span>
+                            ) : pricingDetails.promoStatus === 'invalid' && pricingDetails.promoMessage ? (
+                              <span className="text-xxs mt-1 block font-semibold text-danger">
+                                {pricingDetails.promoMessage}
+                              </span>
+                            ) : null
+                          )}
                         </div>
 
                         <div className="p-2.5 bg-secondary rounded-lg border border-color flex items-center gap-2 text-xs text-secondary">

@@ -138,6 +138,12 @@ const bookingSchema = new mongoose.Schema(
       type: String,
       default: ''
     },
+    bookingSource: {
+      type: String,
+      enum: ['website', 'manual'],
+      default: 'website',
+      index: true
+    },
     cancellationReason: {
       type: String,
       default: null

@@ -16,6 +16,7 @@ const {
 const { calculateBookingPrice } = require('../services/pricingService');
 const { checkResourceConflict, getAvailableSlots } = require('../services/availabilityService');
 const { sendBookingConfirmationEmail, sendBookingCancellationEmail } = require('../services/emailService');
+const { isValidPersonName, isValidPhoneNumber } = require('../utils/phoneHelper');
 
 const isAdminUser = (user) => Boolean(user && user.role === 'admin');
 const isStaffWithPermission = (user, ...perms) => {
@@ -81,7 +82,19 @@ const createBooking = async (req, res, next) => {
       if (!resolvedName || !resolvedPhone) {
         return res.status(400).json({
           success: false,
-          message: 'Please provide your name and mobile number to complete the booking.'
+          message: 'Please provide your full name and mobile number to complete the booking.'
+        });
+      }
+      if (!isValidPersonName(resolvedName)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Please enter a valid full name (letters only, at least 2 characters).'
+        });
+      }
+      if (!isValidPhoneNumber(resolvedPhone)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Please enter a valid 10-digit mobile number (e.g. +91 98765 43210).'
         });
       }
       if (!resolvedEmail) {
@@ -231,6 +244,7 @@ const createBooking = async (req, res, next) => {
       totalAmount: priceCalc.totalAmount,
       currency: settings.currency || 'INR',
       bookingStatus: 'confirmed', // Confirmed booking
+      bookingSource: 'website',
       paymentStatus: 'unpaid',
       paymentTiming: 'pay_after_play',
       notes: notes ? notes.trim() : ''
@@ -990,6 +1004,7 @@ const createAdminBooking = async (req, res, next) => {
       depositAmount: 0,
       totalAmount: finalAmount,
       bookingStatus: bookingStatus || 'confirmed',
+      bookingSource: 'manual',
       paymentStatus: resolvedPaymentStatus,
       paymentTiming: isPaidNow ? 'prepaid' : 'pay_after_play',
       paymentMode: isPaidNow && paymentMode ? paymentMode : null,

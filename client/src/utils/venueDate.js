@@ -90,3 +90,28 @@ export const getWhatsAppDigits = (phone) => {
   }
   return digits;
 };
+
+/**
+ * Validates customer full name (2-60 chars, letters required, no numbers/gibberish).
+ */
+export const validatePersonName = (name) => {
+  const trimmed = String(name || '').trim();
+  if (trimmed.length < 2 || trimmed.length > 60) return false;
+  if (!/[a-zA-Z]{2}/.test(trimmed)) return false;
+  return /^[a-zA-Z][a-zA-Z\s.'-]{1,59}$/.test(trimmed);
+};
+
+/**
+ * Validates customer mobile phone number (10-digit Indian mobile 6-9 or +international 10-13 digits).
+ */
+export const validateMobilePhone = (phone) => {
+  const raw = String(phone || '').trim();
+  if (!raw || /[a-zA-Z]/.test(raw)) return false;
+  const digits = raw.replace(/\D/g, '');
+  if (/^0+$/.test(digits)) return false;
+  if (digits.length === 10) return /^[6-9]\d{9}$/.test(digits);
+  if (digits.length === 11 && digits.startsWith('0')) return /^[6-9]\d{9}$/.test(digits.slice(1));
+  if (digits.length === 12 && digits.startsWith('91')) return /^[6-9]\d{9}$/.test(digits.slice(2));
+  if (raw.startsWith('+') && digits.length >= 10 && digits.length <= 13) return true;
+  return false;
+};

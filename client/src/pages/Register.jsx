@@ -5,6 +5,7 @@ import { useSettings } from '../context/SettingsContext';
 import { User, Mail, Phone, Lock, ArrowRight } from 'lucide-react';
 import toast from 'react-hot-toast';
 import BrandLogoIcon from '../components/common/BrandLogoIcon';
+import { validatePersonName, validateMobilePhone } from '../utils/venueDate';
 
 const Register = () => {
   const [name, setName] = useState('');
@@ -31,6 +32,16 @@ const Register = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+
+    if (!validatePersonName(name)) {
+      toast.error('Please enter a valid full name (at least 2 letters, no numbers).');
+      return;
+    }
+
+    if (!validateMobilePhone(phone)) {
+      toast.error('Please enter a valid 10-digit mobile number (e.g. +91 98765 43210).');
+      return;
+    }
 
     if (password !== confirmPassword) {
       toast.error('Passwords do not match.');

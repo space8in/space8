@@ -2,19 +2,118 @@ const Booking = require('../models/Booking');
 const Game = require('../models/Game');
 const Resource = require('../models/Resource');
 const User = require('../models/User');
+const { createVenueDate, getVenueDateParts } = require('../utils/helpers');
 
-// @desc    Get dashboard live KPI statistics (revenue hidden from staff)
+const MANUAL_SOURCE_QUERY = {
+  $or: [
+    { bookingSource: 'manual' },
+    { notes: /manual reservation|walk-in|operations desk/i },
+    { customerEmail: /^walkin_/i }
+  ]
+};
+
+const WEBSITE_SOURCE_QUERY = {
+  $and: [
+    { bookingSource: { $ne: 'manual' } },
+    { notes: { $not: /manual reservation|walk-in|operations desk/i } },
+    { customerEmail: { $not: /^walkin_/i } }
+  ]
+};
+
+const resolveBookingSource = (b) => {
+  if (b?.bookingSource === 'manual') return 'manual';
+  if (/manual reservation|walk-in|operations desk/i.test(String(b?.notes || ''))) return 'manual';
+  if (/^walkin_/i.test(String(b?.customerEmail || ''))) return 'manual';
+  return 'website';
+};
+
+const buildFilterClauses = ({ source = 'all', paymentMode = 'all', paymentStatus = 'all', isAdmin = false }) => {
+  const clauses = [];
+  if (source === 'manual') {
+    clauses.push(MANUAL_SOURCE_QUERY);
+  } else if (source === 'website') {
+    clauses.push(WEBSITE_SOURCE_QUERY);
+  }
+  if (isAdmin) {
+    if (paymentMode === 'upi' || paymentMode === 'cash') {
+      clauses.push({ paymentMode });
+    }
+    if (paymentStatus === 'paid') {
+      clauses.push({ paymentStatus: 'paid' });
+    } else if (paymentStatus === 'unpaid') {
+      clauses.push({ paymentStatus: { $in: ['unpaid', 'pending', 'partially_paid'] } });
+    }
+  }
+  if (clauses.length === 0) return {};
+  if (clauses.length === 1) return clauses[0];
+  return { $and: clauses };
+};
+
+// @desc    Get dashboard live KPI statistics (revenue & collection amounts hidden from staff)
 // @route   GET /api/admin/dashboard/stats
 // @access  Admin or Staff with 'dashboard' permission
 const getDashboardStats = async (req, res, next) => {
   try {
     const isAdmin = req.user.role === 'admin';
-    const now = new Date();
-    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0);
-    const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59);
+    const { source = 'all', paymentMode = 'all', paymentStatus = 'all' } = req.query;
 
-    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0);
-    const endOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59);
+    const now = new Date();
+    const parts = getVenueDateParts(now);
+    const startOfToday = createVenueDate(parts.year, parts.month, parts.day, 0, 0, 0, 0);
+    const endOfToday = createVenueDate(parts.year, parts.month, parts.day, 23, 59, 59, 999);
+
+    const startOfMonth = createVenueDate(parts.year, parts.month, 1, 0, 0, 0, 0);
+    const endOfMonth = createVenueDate(parts.year, parts.month + 1, 0, 23, 59, 59, 999);
+
+    const baseFilterMatch = buildFilterClauses({ source, paymentMode, paymentStatus, isAdmin });
+    const sourceOnlyMatch = buildFilterClauses({ source, paymentMode: 'all', paymentStatus: 'all', isAdmin });
+    const modeOnlyMatch = buildFilterClauses({ source: 'all', paymentMode, paymentStatus, isAdmin });
+
+    const mergeMatch = (a, b) => {
+      const hasA = a && Object.keys(a).length > 0;
+      const hasB = b && Object.keys(b).length > 0;
+      if (!hasA) return b || {};
+      if (!hasB) return a || {};
+      return { $and: [a, b] };
+    };
+
+    const collectedExpr = {
+      $cond: [
+        { $eq: ['$paymentStatus', 'paid'] },
+        { $cond: [{ $gt: ['$amountReceived', 0] }, '$amountReceived', '$totalAmount'] },
+        {
+          $cond: [
+            { $eq: ['$paymentStatus', 'partially_paid'] },
+            { $ifNull: ['$depositAmount', 0] },
+            0
+          ]
+        }
+      ]
+    };
+
+    const pendingExpr = {
+      $cond: [
+        { $in: ['$paymentStatus', ['unpaid', 'pending', 'partially_paid']] },
+        {
+          $max: [
+            0,
+            {
+              $subtract: [
+                '$totalAmount',
+                {
+                  $cond: [
+                    { $eq: ['$paymentStatus', 'partially_paid'] },
+                    { $ifNull: ['$depositAmount', 0] },
+                    0
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        0
+      ]
+    };
 
     const [
       totalBookingsToday,
@@ -27,31 +126,45 @@ const getDashboardStats = async (req, res, next) => {
       totalResources,
       activeResources,
       totalCustomers,
+      manualBookingsCount,
+      websiteBookingsCount,
       todayRevenueAgg,
-      monthRevenueAgg
+      monthRevenueAgg,
+      filteredCollectionsAgg,
+      modeSplitAgg
     ] = await Promise.all([
-      Booking.countDocuments({ startAt: { $gte: startOfToday, $lte: endOfToday } }),
-      Booking.countDocuments({ startAt: { $gt: now }, bookingStatus: 'confirmed' }),
-      Booking.countDocuments({ bookingStatus: 'pending' }),
-      Booking.countDocuments({ bookingStatus: 'confirmed' }),
-      Booking.countDocuments({ bookingStatus: 'cancelled' }),
-      Booking.countDocuments({
-        $or: [
-          { bookingStatus: 'completed' },
-          { startAt: { $lte: now }, bookingStatus: 'confirmed' }
-        ]
-      }),
+      Booking.countDocuments(mergeMatch({ startAt: { $gte: startOfToday, $lte: endOfToday } }, baseFilterMatch)),
+      Booking.countDocuments(mergeMatch({ startAt: { $gt: now }, bookingStatus: 'confirmed' }, baseFilterMatch)),
+      Booking.countDocuments(mergeMatch({ bookingStatus: 'pending' }, baseFilterMatch)),
+      Booking.countDocuments(mergeMatch({ bookingStatus: 'confirmed' }, baseFilterMatch)),
+      Booking.countDocuments(mergeMatch({ bookingStatus: 'cancelled' }, baseFilterMatch)),
+      Booking.countDocuments(
+        mergeMatch(
+          {
+            $or: [
+              { bookingStatus: 'completed' },
+              { startAt: { $lte: now }, bookingStatus: 'confirmed' }
+            ]
+          },
+          baseFilterMatch
+        )
+      ),
       Game.countDocuments({ isActive: true }),
       Resource.countDocuments(),
       Resource.countDocuments({ isActive: true }),
       User.countDocuments({ role: 'customer' }),
+      Booking.countDocuments(mergeMatch({ bookingStatus: { $ne: 'cancelled' } }, mergeMatch(MANUAL_SOURCE_QUERY, modeOnlyMatch))),
+      Booking.countDocuments(mergeMatch({ bookingStatus: { $ne: 'cancelled' } }, mergeMatch(WEBSITE_SOURCE_QUERY, modeOnlyMatch))),
       isAdmin
         ? Booking.aggregate([
             {
-              $match: {
-                startAt: { $gte: startOfToday, $lte: endOfToday },
-                bookingStatus: { $ne: 'cancelled' }
-              }
+              $match: mergeMatch(
+                {
+                  startAt: { $gte: startOfToday, $lte: endOfToday },
+                  bookingStatus: { $ne: 'cancelled' }
+                },
+                baseFilterMatch
+              )
             },
             { $group: { _id: null, total: { $sum: '$totalAmount' } } }
           ])
@@ -59,12 +172,48 @@ const getDashboardStats = async (req, res, next) => {
       isAdmin
         ? Booking.aggregate([
             {
-              $match: {
-                startAt: { $gte: startOfMonth, $lte: endOfMonth },
-                bookingStatus: { $ne: 'cancelled' }
-              }
+              $match: mergeMatch(
+                {
+                  startAt: { $gte: startOfMonth, $lte: endOfMonth },
+                  bookingStatus: { $ne: 'cancelled' }
+                },
+                baseFilterMatch
+              )
             },
             { $group: { _id: null, total: { $sum: '$totalAmount' } } }
+          ])
+        : Promise.resolve([]),
+      isAdmin
+        ? Booking.aggregate([
+            {
+              $match: mergeMatch({ bookingStatus: { $ne: 'cancelled' } }, baseFilterMatch)
+            },
+            {
+              $group: {
+                _id: null,
+                collectedAmount: { $sum: collectedExpr },
+                pendingAmount: { $sum: pendingExpr },
+                unpaidCount: {
+                  $sum: {
+                    $cond: [{ $in: ['$paymentStatus', ['unpaid', 'pending', 'partially_paid']] }, 1, 0]
+                  }
+                }
+              }
+            }
+          ])
+        : Promise.resolve([]),
+      isAdmin
+        ? Booking.aggregate([
+            {
+              $match: mergeMatch({ bookingStatus: { $ne: 'cancelled' }, paymentStatus: 'paid' }, sourceOnlyMatch)
+            },
+            {
+              $group: {
+                _id: '$paymentMode',
+                total: { $sum: collectedExpr },
+                count: { $sum: 1 }
+              }
+            }
           ])
         : Promise.resolve([])
     ]);
@@ -89,17 +238,97 @@ const getDashboardStats = async (req, res, next) => {
       activeResources,
       currentlyAvailableResources,
       currentlyOccupiedResources: currentlyOccupiedResources.length,
-      totalCustomers
+      totalCustomers,
+      manualBookingsCount,
+      websiteBookingsCount
     };
 
     if (isAdmin) {
+      const upiBucket = modeSplitAgg.find((m) => m._id === 'upi') || { total: 0, count: 0 };
+      const cashBucket = modeSplitAgg.find((m) => m._id === 'cash') || { total: 0, count: 0 };
+
       statsPayload.todayRevenue = todayRevenueAgg[0]?.total || 0;
       statsPayload.monthRevenue = monthRevenueAgg[0]?.total || 0;
+      statsPayload.collectedAmount = filteredCollectionsAgg[0]?.collectedAmount || 0;
+      statsPayload.pendingAmount = filteredCollectionsAgg[0]?.pendingAmount || 0;
+      statsPayload.unpaidBookingsCount = filteredCollectionsAgg[0]?.unpaidCount || 0;
+      statsPayload.upiCollectedAmount = upiBucket.total || 0;
+      statsPayload.upiCount = upiBucket.count || 0;
+      statsPayload.cashCollectedAmount = cashBucket.total || 0;
+      statsPayload.cashCount = cashBucket.count || 0;
     }
 
     res.json({
       success: true,
       stats: statsPayload
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Get paginated dashboard booking & collection counters with filters (UPI, Cash, Manual, Site)
+// @route   GET /api/admin/dashboard/bookings
+// @access  Admin or Staff with 'dashboard' permission
+const getDashboardBookings = async (req, res, next) => {
+  try {
+    const isAdmin = req.user.role === 'admin';
+    const {
+      source = 'all',
+      paymentMode = 'all',
+      paymentStatus = 'all',
+      page = 1,
+      limit = 6
+    } = req.query;
+
+    const filterQuery = buildFilterClauses({ source, paymentMode, paymentStatus, isAdmin });
+    const matchQuery =
+      Object.keys(filterQuery).length > 0
+        ? { $and: [{ bookingStatus: { $ne: 'cancelled' } }, filterQuery] }
+        : { bookingStatus: { $ne: 'cancelled' } };
+
+    const pageNum = Math.max(1, parseInt(page, 10) || 1);
+    const limitNum = Math.min(25, Math.max(1, parseInt(limit, 10) || 6));
+    const skip = (pageNum - 1) * limitNum;
+
+    const [rows, totalCount] = await Promise.all([
+      Booking.find(matchQuery)
+        .populate('gameId', 'name category')
+        .populate('resourceId', 'name resourceCode')
+        .sort({ startAt: -1, createdAt: -1 })
+        .skip(skip)
+        .limit(limitNum)
+        .lean(),
+      Booking.countDocuments(matchQuery)
+    ]);
+
+    const data = rows.map((row) => {
+      const item = {
+        ...row,
+        resolvedSource: resolveBookingSource(row)
+      };
+      if (!isAdmin) {
+        delete item.subtotal;
+        delete item.discountAmount;
+        delete item.depositAmount;
+        delete item.totalAmount;
+        delete item.paymentStatus;
+        delete item.paymentTiming;
+        delete item.paymentMode;
+        delete item.amountReceived;
+        delete item.paidAt;
+        delete item.paymentReference;
+        delete item.pricingSnapshot;
+      }
+      return item;
+    });
+
+    res.json({
+      success: true,
+      data,
+      totalCount,
+      currentPage: pageNum,
+      totalPages: Math.max(1, Math.ceil(totalCount / limitNum))
     });
   } catch (error) {
     next(error);
@@ -113,7 +342,8 @@ const getRevenueChart = async (req, res, next) => {
   try {
     const days = 14;
     const now = new Date();
-    const startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (days - 1), 0, 0, 0);
+    const parts = getVenueDateParts(now);
+    const startDate = createVenueDate(parts.year, parts.month, parts.day - (days - 1), 0, 0, 0, 0);
 
     const bookings = await Booking.find({
       startAt: { $gte: startDate },
@@ -123,13 +353,18 @@ const getRevenueChart = async (req, res, next) => {
     const dateMap = {};
     for (let i = 0; i < days; i++) {
       const d = new Date(startDate.getTime() + i * 24 * 60 * 60 * 1000);
-      const dateStr = d.toISOString().split('T')[0];
-      const label = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+      const dParts = getVenueDateParts(d);
+      const dateStr = dParts.dateString;
+      const label = d.toLocaleDateString('en-US', {
+        month: 'short',
+        day: 'numeric',
+        timeZone: 'Asia/Kolkata'
+      });
       dateMap[dateStr] = { date: dateStr, label, revenue: 0, bookings: 0 };
     }
 
     for (const b of bookings) {
-      const dateStr = new Date(b.startAt).toISOString().split('T')[0];
+      const dateStr = getVenueDateParts(new Date(b.startAt)).dateString;
       if (dateMap[dateStr]) {
         dateMap[dateStr].revenue += b.totalAmount;
         dateMap[dateStr].bookings += 1;
@@ -200,6 +435,7 @@ const getPopularGames = async (req, res, next) => {
 
 module.exports = {
   getDashboardStats,
+  getDashboardBookings,
   getRevenueChart,
   getPopularGames
 };

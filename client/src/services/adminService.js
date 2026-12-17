@@ -1,7 +1,8 @@
 import api from './api';
 
 // Dashboard
-export const getDashboardStats = async () => (await api.get('/admin/dashboard/stats')).data;
+export const getDashboardStats = async (params) => (await api.get('/admin/dashboard/stats', { params })).data;
+export const getDashboardBookings = async (params) => (await api.get('/admin/dashboard/bookings', { params })).data;
 export const getRevenueChart = async () => (await api.get('/admin/dashboard/revenue')).data;
 export const getPopularGames = async () => (await api.get('/admin/dashboard/popular-games')).data;
 

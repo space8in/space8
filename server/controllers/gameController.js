@@ -25,6 +25,25 @@ const GAME_UPDATABLE_FIELDS = [
   'bookingRules'
 ];
 
+const getGameOrderPriority = (game) => {
+  const slug = String(game?.slug || '').toLowerCase();
+  const name = String(game?.name || '').toLowerCase();
+  if (slug.includes('8-ball') || name.includes('8-ball') || name.includes('8 ball')) return 0;
+  if (slug.includes('snooker') || name.includes('snooker')) return 1;
+  if (slug.includes('ps5') || name.includes('ps5')) return 2;
+  if (slug.includes('massage') || name.includes('massage')) return 3;
+  return 4;
+};
+
+const sortGamesPoolFirst = (list = []) =>
+  [...list].sort((a, b) => {
+    const activeDiff = (b.isActive === false ? 0 : 1) - (a.isActive === false ? 0 : 1);
+    if (activeDiff !== 0) return activeDiff;
+    const rankDiff = getGameOrderPriority(a) - getGameOrderPriority(b);
+    if (rankDiff !== 0) return rankDiff;
+    return 0;
+  });
+
 // @desc    Get all active games (Public)
 // @route   GET /api/games
 // @access  Public
@@ -76,10 +95,12 @@ const getGames = async (req, res, next) => {
       resourceCount: resourceCountByGame.get(game._id.toString()) || 0
     }));
 
+    const orderedGames = sort ? gamesWithResourceCount : sortGamesPoolFirst(gamesWithResourceCount);
+
     res.json({
       success: true,
-      count: gamesWithResourceCount.length,
-      data: gamesWithResourceCount
+      count: orderedGames.length,
+      data: orderedGames
     });
   } catch (error) {
     next(error);
@@ -120,7 +141,8 @@ const getGameBySlug = async (req, res, next) => {
 // @access  Admin
 const getAdminGames = async (req, res, next) => {
   try {
-    const games = await Game.find().sort({ createdAt: -1 });
+    const filter = req.query.activeOnly === 'true' ? { isActive: true } : {};
+    const games = await Game.find(filter).sort({ createdAt: -1 });
 
     const gameIds = games.map(g => g._id);
     const resources = await Resource.find({ gameId: { $in: gameIds } });
@@ -135,7 +157,7 @@ const getAdminGames = async (req, res, next) => {
 
     res.json({
       success: true,
-      data: gamesWithResources
+      data: sortGamesPoolFirst(gamesWithResources)
     });
   } catch (error) {
     next(error);

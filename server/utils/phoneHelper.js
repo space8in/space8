@@ -31,9 +31,36 @@ const buildFlexiblePhoneRegex = (input) => {
   return new RegExp(pattern, 'i');
 };
 
+/**
+ * Validates a customer's full name (2-60 chars, letters required, no numbers/gibberish).
+ */
+const isValidPersonName = (name) => {
+  const trimmed = String(name || '').trim();
+  if (trimmed.length < 2 || trimmed.length > 60) return false;
+  if (!/[a-zA-Z]{2}/.test(trimmed)) return false;
+  return /^[a-zA-Z][a-zA-Z\s.'-]{1,59}$/.test(trimmed);
+};
+
+/**
+ * Validates mobile numbers (10-digit Indian mobile starting 6-9, or valid +international 10-13 digits).
+ */
+const isValidPhoneNumber = (phone) => {
+  const raw = String(phone || '').trim();
+  if (!raw || /[a-zA-Z]/.test(raw)) return false;
+  const digits = extractDigits(raw);
+  if (/^0+$/.test(digits)) return false;
+  if (digits.length === 10) return /^[6-9]\d{9}$/.test(digits);
+  if (digits.length === 11 && digits.startsWith('0')) return /^[6-9]\d{9}$/.test(digits.slice(1));
+  if (digits.length === 12 && digits.startsWith('91')) return /^[6-9]\d{9}$/.test(digits.slice(2));
+  if (raw.startsWith('+') && digits.length >= 10 && digits.length <= 13) return true;
+  return false;
+};
+
 module.exports = {
   extractDigits,
   normalizeLast10Digits,
   escapeRegex,
-  buildFlexiblePhoneRegex
+  buildFlexiblePhoneRegex,
+  isValidPersonName,
+  isValidPhoneNumber
 };

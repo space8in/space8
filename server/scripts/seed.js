@@ -230,19 +230,7 @@ const seedDatabase = async () => {
   }
 
   // Remove deprecated Chess / Artisan Chess & Strategy Lounge if present in database
-  const removedChessGames = await Game.find({
-    $or: [
-      { slug: 'artisan-chess-lounge' },
-      { name: /artisan chess/i },
-      { category: 'Board Games', name: /chess/i }
-    ]
-  }).select('_id');
-  if (removedChessGames.length > 0) {
-    const chessGameIds = removedChessGames.map((g) => g._id);
-    await Resource.deleteMany({ gameId: { $in: chessGameIds } });
-    await Game.deleteMany({ _id: { $in: chessGameIds } });
-    console.log(`[Seed] Removed ${removedChessGames.length} deprecated chess game(s) and resources.`);
-  }
+  await removeDeprecatedChessGames();
 
   // 3. Seed Business Hours (7 Days)
   const existingHoursCount = await BusinessHours.countDocuments();
@@ -379,11 +367,29 @@ const seedDatabase = async () => {
   console.log('[Seed] Database initialization complete!');
 };
 
+const removeDeprecatedChessGames = async () => {
+  const removedChessGames = await Game.find({
+    $or: [
+      { slug: 'artisan-chess-lounge' },
+      { name: /artisan chess/i },
+      { name: /\bchess\b/i }
+    ]
+  }).select('_id');
+  if (removedChessGames.length > 0) {
+    const chessGameIds = removedChessGames.map((g) => g._id);
+    await Resource.deleteMany({ gameId: { $in: chessGameIds } });
+    await Game.deleteMany({ _id: { $in: chessGameIds } });
+    console.log(`[Seed] Removed ${removedChessGames.length} deprecated chess game(s) and resources.`);
+  }
+};
+
 /**
  * Ensure built-in game images point to lightweight local static assets and strip any slow base64 blobs
  * that may have been persisted in MongoDB previously.
  */
 const syncBuiltInGameAssets = async () => {
+  await removeDeprecatedChessGames();
+
   const staticMap = {
     'snooker-championship': {
       coverImage: '/images/games/snooker.jpg',
