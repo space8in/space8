@@ -29,6 +29,7 @@ const isStaffWithPermission = (user, ...perms) => {
 const stripPaymentFieldsForStaff = (bookingDoc, user) => {
   if (!bookingDoc || !user || user.role !== 'staff') return bookingDoc;
   const obj = typeof bookingDoc.toObject === 'function' ? bookingDoc.toObject() : { ...bookingDoc };
+  delete obj.extraAmount;
   delete obj.subtotal;
   delete obj.discountAmount;
   delete obj.depositAmount;
@@ -1437,11 +1438,69 @@ const startSessionTimer = async (req, res, next) => {
 
 // @desc    Extend session timer (Add extra minutes by Admin or Permitted Staff and refresh timer)
 // @route   PATCH /api/bookings/:id/session/extend
+const calculateExtraTimeAmount = (booking, addMinutes) => {
+  const pricing = booking?.gameId?.pricingConfiguration || {};
+  const extra15 = pricing.extra15MinPrice;
+  const extra30 = pricing.extra30MinPrice;
+
+  if (
+    addMinutes === 15 &&
+    extra15 !== null &&
+    extra15 !== undefined &&
+    Number.isFinite(Number(extra15)) &&
+    Number(extra15) >= 0
+  ) {
+    return Math.round(Number(extra15));
+  }
+  if (
+    addMinutes === 30 &&
+    extra30 !== null &&
+    extra30 !== undefined &&
+    Number.isFinite(Number(extra30)) &&
+    Number(extra30) >= 0
+  ) {
+    return Math.round(Number(extra30));
+  }
+
+  if (
+    addMinutes % 30 === 0 &&
+    extra30 !== null &&
+    extra30 !== undefined &&
+    Number.isFinite(Number(extra30)) &&
+    Number(extra30) >= 0
+  ) {
+    return Math.round(Number(extra30) * (addMinutes / 30));
+  }
+  if (
+    addMinutes % 15 === 0 &&
+    extra15 !== null &&
+    extra15 !== undefined &&
+    Number.isFinite(Number(extra15)) &&
+    Number(extra15) >= 0
+  ) {
+    return Math.round(Number(extra15) * (addMinutes / 15));
+  }
+
+  const snapRate = Number(booking?.pricingSnapshot?.hourlyEquivalent);
+  let hourlyRate = Number.isFinite(snapRate) && snapRate > 0 ? snapRate : 0;
+  if (!hourlyRate) {
+    const resOverride = booking?.resourceId?.pricingOverride;
+    const baseRate =
+      resOverride !== null && resOverride !== undefined && Number.isFinite(Number(resOverride))
+        ? Number(resOverride)
+        : Number(pricing.basePrice || 0);
+    const unit = pricing.priceUnit || 'per_hour';
+    hourlyRate = unit === 'per_30_min' ? baseRate * 2 : baseRate;
+  }
+
+  return Math.max(0, Math.round(hourlyRate * (addMinutes / 60)));
+};
+
 // @access  Private (Admin or Staff with 'bookings' permission)
 const extendSessionTimer = async (req, res, next) => {
   try {
     const { id } = req.params;
-    const { minutes = 15 } = req.body;
+    const { minutes = 15, extraAmount: customExtraAmount } = req.body;
     const addMinutes = parseInt(minutes, 10);
 
     if (!Number.isFinite(addMinutes) || addMinutes < 1 || addMinutes > 480) {
@@ -1495,7 +1554,30 @@ const extendSessionTimer = async (req, res, next) => {
         booking.startAt && new Date(booking.startAt) <= now ? new Date(booking.startAt) : now;
     }
 
+    let addedAmount = calculateExtraTimeAmount(booking, addMinutes);
+    if (
+      isAdminUser(req.user) &&
+      customExtraAmount !== undefined &&
+      customExtraAmount !== null &&
+      customExtraAmount !== ''
+    ) {
+      const parsedOverride = Number(customExtraAmount);
+      if (Number.isFinite(parsedOverride) && parsedOverride >= 0) {
+        addedAmount = Math.round(parsedOverride);
+      }
+    }
+
+    const prevTotal = Number(booking.totalAmount || 0);
+    if (addedAmount > 0 && booking.paymentStatus === 'paid') {
+      const priorSettled = Number(booking.amountReceived) > 0 ? Number(booking.amountReceived) : prevTotal;
+      booking.depositAmount = Math.max(Number(booking.depositAmount || 0), priorSettled);
+      booking.paymentStatus = 'partially_paid';
+    }
+
     booking.extraMinutes = (booking.extraMinutes || 0) + addMinutes;
+    booking.extraAmount = (booking.extraAmount || 0) + addedAmount;
+    booking.subtotal = (booking.subtotal || 0) + addedAmount;
+    booking.totalAmount = prevTotal + addedAmount;
     booking.sessionEndTime = refreshedEnd;
     booking.endAt = refreshedEnd;
     booking.bookingStatus = 'confirmed';
@@ -1511,9 +1593,14 @@ const extendSessionTimer = async (req, res, next) => {
 
     await booking.save();
 
+    const adminAmountSuffix =
+      isAdminUser(req.user) && addedAmount > 0
+        ? ` (+₹${addedAmount} added to bill — New Total: ₹${booking.totalAmount})`
+        : '';
+
     res.json({
       success: true,
-      message: `Added ${addMinutes} extra minutes. Session timer refreshed!`,
+      message: `Added ${addMinutes} extra minutes. Session timer refreshed!${adminAmountSuffix}`,
       data: stripPaymentFieldsForStaff(booking, req.user)
     });
   } catch (error) {

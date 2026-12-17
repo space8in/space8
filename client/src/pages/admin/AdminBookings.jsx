@@ -642,7 +642,8 @@ const AdminBookings = () => {
                           {formatVenueDate(start, { month: 'short', day: 'numeric' })}
                         </span>
                         <span className="text-xs text-muted">
-                          {formatVenueTime(start)} – {formatVenueTime(end)} ({b.durationMinutes}m)
+                          {formatVenueTime(start)} – {formatVenueTime(end)} ({b.durationMinutes}m
+                          {b.extraMinutes > 0 ? ` + ${b.extraMinutes}m extra` : ''})
                         </span>
                         {b.sessionStatus === 'in_progress' && (
                           <span className="badge badge-success text-xxs block mt-1">🟢 Timer Active</span>
@@ -653,9 +654,14 @@ const AdminBookings = () => {
                       </td>
                       {isAdmin && (
                         <td>
-                          <span className="font-serif font-bold text-gold">
+                          <span className="font-serif font-bold text-gold block">
                             {currencySymbol}{b.totalAmount}
                           </span>
+                          {b.extraAmount > 0 && (
+                            <span className="text-xxs text-secondary block">
+                              Incl. +{currencySymbol}{b.extraAmount} extra
+                            </span>
+                          )}
                         </td>
                       )}
                       {isAdmin && (
@@ -669,6 +675,7 @@ const AdminBookings = () => {
                             >
                               <option value="unpaid">Unpaid</option>
                               <option value="pending">Pending</option>
+                              <option value="partially_paid" disabled>Partially Paid</option>
                               <option value="paid">Paid</option>
                               <option value="refunded">Refunded</option>
                             </select>
@@ -887,10 +894,21 @@ const AdminBookings = () => {
                 </div>
                 <div className="flex justify-between py-1 border-b border-color gap-2">
                   <span className="text-secondary">Duration:</span>
-                  <span className="font-bold">{inspectBooking.durationMinutes} Minutes</span>
+                  <span className="font-bold">
+                    {inspectBooking.durationMinutes} Minutes
+                    {inspectBooking.extraMinutes > 0 && ` (+${inspectBooking.extraMinutes}m extra)`}
+                  </span>
                 </div>
                 {isAdmin && (
                   <div className="p-3 bg-secondary rounded border border-color flex flex-col gap-1.5">
+                    {inspectBooking.extraAmount > 0 && (
+                      <div className="flex justify-between items-center text-xs">
+                        <span className="text-secondary">Extra Time Charge (+{inspectBooking.extraMinutes || 0}m):</span>
+                        <span className="font-bold text-main">
+                          +{currencySymbol}{inspectBooking.extraAmount}
+                        </span>
+                      </div>
+                    )}
                     <div className="flex justify-between items-center">
                       <span className="text-secondary">Total Amount:</span>
                       <span className="font-serif font-bold text-gold text-lg">

@@ -86,6 +86,8 @@ const AdminGames = () => {
       priceUnit: 'per_hour',
       peakPrice: '',
       weekendMultiplier: 1.0,
+      extra15MinPrice: '',
+      extra30MinPrice: '',
       allowedDurations: '30, 60, 90, 120',
       minimumDuration: 30,
       maximumDuration: 240,
@@ -111,6 +113,8 @@ const AdminGames = () => {
       priceUnit: game.pricingConfiguration?.priceUnit || 'per_hour',
       peakPrice: game.pricingConfiguration?.peakPrice || '',
       weekendMultiplier: game.pricingConfiguration?.weekendMultiplier || 1.0,
+      extra15MinPrice: game.pricingConfiguration?.extra15MinPrice ?? '',
+      extra30MinPrice: game.pricingConfiguration?.extra30MinPrice ?? '',
       allowedDurations: game.allowedDurations?.join(', ') || '60, 90, 120',
       minimumDuration: game.minimumDuration || 60,
       maximumDuration: game.maximumDuration || 240,
@@ -184,7 +188,15 @@ const AdminGames = () => {
           basePrice: Number(formData.basePrice),
           priceUnit: formData.priceUnit,
           peakPrice: formData.peakPrice ? Number(formData.peakPrice) : null,
-          weekendMultiplier: Number(formData.weekendMultiplier)
+          weekendMultiplier: Number(formData.weekendMultiplier),
+          extra15MinPrice:
+            formData.extra15MinPrice !== '' && formData.extra15MinPrice !== null
+              ? Number(formData.extra15MinPrice)
+              : null,
+          extra30MinPrice:
+            formData.extra30MinPrice !== '' && formData.extra30MinPrice !== null
+              ? Number(formData.extra30MinPrice)
+              : null
         },
         allowedDurations: durations.length ? durations : [60, 90, 120],
         minimumDuration: Number(formData.minimumDuration),
@@ -437,6 +449,32 @@ const AdminGames = () => {
                       placeholder="e.g. 300"
                       value={formData.peakPrice}
                       onChange={(e) => setFormData({ ...formData, peakPrice: e.target.value })}
+                      className="form-control"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md-grid-cols-2 gap-4">
+                  <div className="form-group">
+                    <label className="form-label">Extra +15 Mins Rate (Optional)</label>
+                    <input
+                      type="number"
+                      min={0}
+                      placeholder="Auto from hourly rate if blank"
+                      value={formData.extra15MinPrice}
+                      onChange={(e) => setFormData({ ...formData, extra15MinPrice: e.target.value })}
+                      className="form-control"
+                    />
+                  </div>
+
+                  <div className="form-group">
+                    <label className="form-label">Extra +30 Mins Rate (Optional)</label>
+                    <input
+                      type="number"
+                      min={0}
+                      placeholder="Auto from hourly rate if blank"
+                      value={formData.extra30MinPrice}
+                      onChange={(e) => setFormData({ ...formData, extra30MinPrice: e.target.value })}
                       className="form-control"
                     />
                   </div>

@@ -195,6 +195,11 @@ const bookingSchema = new mongoose.Schema(
       type: Number,
       default: 0
     },
+    extraAmount: {
+      type: Number,
+      default: 0,
+      min: 0
+    },
     timeEndedNotified: {
       type: Boolean,
       default: false

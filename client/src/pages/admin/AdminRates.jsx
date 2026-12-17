@@ -39,7 +39,11 @@ const AdminRates = () => {
       peakPrice: game.pricingConfiguration?.peakPrice || '',
       peakHoursStart: game.pricingConfiguration?.peakHoursStart || '18:00',
       peakHoursEnd: game.pricingConfiguration?.peakHoursEnd || '23:30',
-      weekendMultiplier: game.pricingConfiguration?.weekendMultiplier || 1.0
+      weekendMultiplier: game.pricingConfiguration?.weekendMultiplier || 1.0,
+      extra15MinPrice:
+        game.pricingConfiguration?.extra15MinPrice ?? '',
+      extra30MinPrice:
+        game.pricingConfiguration?.extra30MinPrice ?? ''
     });
   };
 
@@ -52,7 +56,15 @@ const AdminRates = () => {
         peakPrice: editForm.peakPrice ? Number(editForm.peakPrice) : null,
         peakHoursStart: editForm.peakHoursStart,
         peakHoursEnd: editForm.peakHoursEnd,
-        weekendMultiplier: Number(editForm.weekendMultiplier)
+        weekendMultiplier: Number(editForm.weekendMultiplier),
+        extra15MinPrice:
+          editForm.extra15MinPrice !== '' && editForm.extra15MinPrice !== null
+            ? Number(editForm.extra15MinPrice)
+            : null,
+        extra30MinPrice:
+          editForm.extra30MinPrice !== '' && editForm.extra30MinPrice !== null
+            ? Number(editForm.extra30MinPrice)
+            : null
       };
 
       const res = await updateGameRate(gameId, payload);
@@ -91,13 +103,15 @@ const AdminRates = () => {
                 <th>Peak Hours Rate</th>
                 <th>Peak Window</th>
                 <th>Weekend Factor</th>
+                <th>Extra +15m Rate</th>
+                <th>Extra +30m Rate</th>
                 <th className="text-right">Actions</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={7} className="text-center py-12 text-muted">Loading pricing structures...</td>
+                  <td colSpan={9} className="text-center py-12 text-muted">Loading pricing structures...</td>
                 </tr>
               ) : (
                 rates.map((game) => {
@@ -207,6 +221,60 @@ const AdminRates = () => {
                         ) : (
                           <span className="text-xs font-bold text-gold">
                             {game.pricingConfiguration?.weekendMultiplier}x
+                          </span>
+                        )}
+                      </td>
+
+                      {/* Extra +15m Rate */}
+                      <td>
+                        {isEditing ? (
+                          <input
+                            type="number"
+                            min="0"
+                            placeholder="Auto"
+                            value={editForm.extra15MinPrice}
+                            onChange={(e) => setEditForm({ ...editForm, extra15MinPrice: e.target.value })}
+                            className="form-control text-sm"
+                            style={{ width: '88px', height: '34px' }}
+                            title="Leave blank to calculate proportionally from hourly rate"
+                          />
+                        ) : (
+                          <span className="text-sm font-bold text-main">
+                            {game.pricingConfiguration?.extra15MinPrice !== null &&
+                            game.pricingConfiguration?.extra15MinPrice !== undefined
+                              ? `${currencySymbol}${game.pricingConfiguration.extra15MinPrice}`
+                              : `Auto (${currencySymbol}${Math.round(
+                                  ((game.pricingConfiguration?.basePrice || 0) *
+                                    (game.pricingConfiguration?.priceUnit === 'per_30_min' ? 2 : 1)) /
+                                    4
+                                )})`}
+                          </span>
+                        )}
+                      </td>
+
+                      {/* Extra +30m Rate */}
+                      <td>
+                        {isEditing ? (
+                          <input
+                            type="number"
+                            min="0"
+                            placeholder="Auto"
+                            value={editForm.extra30MinPrice}
+                            onChange={(e) => setEditForm({ ...editForm, extra30MinPrice: e.target.value })}
+                            className="form-control text-sm"
+                            style={{ width: '88px', height: '34px' }}
+                            title="Leave blank to calculate proportionally from hourly rate"
+                          />
+                        ) : (
+                          <span className="text-sm font-bold text-main">
+                            {game.pricingConfiguration?.extra30MinPrice !== null &&
+                            game.pricingConfiguration?.extra30MinPrice !== undefined
+                              ? `${currencySymbol}${game.pricingConfiguration.extra30MinPrice}`
+                              : `Auto (${currencySymbol}${Math.round(
+                                  ((game.pricingConfiguration?.basePrice || 0) *
+                                    (game.pricingConfiguration?.priceUnit === 'per_30_min' ? 2 : 1)) /
+                                    2
+                                )})`}
                           </span>
                         )}
                       </td>

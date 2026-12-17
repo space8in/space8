@@ -64,6 +64,16 @@ const gameSchema = new mongoose.Schema(
         type: Number,
         default: 1.0,
         min: 0.5
+      },
+      extra15MinPrice: {
+        type: Number,
+        default: null,
+        min: 0
+      },
+      extra30MinPrice: {
+        type: Number,
+        default: null,
+        min: 0
       }
     },
     allowedDurations: {

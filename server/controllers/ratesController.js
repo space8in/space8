@@ -29,7 +29,16 @@ const getRates = async (req, res, next) => {
 const updateGameRate = async (req, res, next) => {
   try {
     const { gameId } = req.params;
-    const { basePrice, priceUnit, peakPrice, peakHoursStart, peakHoursEnd, weekendMultiplier } = req.body;
+    const {
+      basePrice,
+      priceUnit,
+      peakPrice,
+      peakHoursStart,
+      peakHoursEnd,
+      weekendMultiplier,
+      extra15MinPrice,
+      extra30MinPrice
+    } = req.body;
 
     const game = await Game.findById(gameId);
     if (!game) {
@@ -42,6 +51,14 @@ const updateGameRate = async (req, res, next) => {
     if (peakHoursStart !== undefined) game.pricingConfiguration.peakHoursStart = peakHoursStart;
     if (peakHoursEnd !== undefined) game.pricingConfiguration.peakHoursEnd = peakHoursEnd;
     if (weekendMultiplier !== undefined) game.pricingConfiguration.weekendMultiplier = Number(weekendMultiplier);
+    if (extra15MinPrice !== undefined) {
+      const parsed15 = extra15MinPrice === '' || extra15MinPrice === null ? null : Number(extra15MinPrice);
+      game.pricingConfiguration.extra15MinPrice = (parsed15 !== null && Number.isFinite(parsed15) && parsed15 >= 0) ? parsed15 : null;
+    }
+    if (extra30MinPrice !== undefined) {
+      const parsed30 = extra30MinPrice === '' || extra30MinPrice === null ? null : Number(extra30MinPrice);
+      game.pricingConfiguration.extra30MinPrice = (parsed30 !== null && Number.isFinite(parsed30) && parsed30 >= 0) ? parsed30 : null;
+    }
 
     await game.save();
 

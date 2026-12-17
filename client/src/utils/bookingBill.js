@@ -133,7 +133,7 @@ export const downloadBookingBill = (booking, settings = {}) => {
     ['Slot Timing', `${startLabel} – ${endLabel}`],
     [
       'Duration',
-      `${booking.durationMinutes || 60} mins${booking.extraMinutes > 0 ? ` + ${booking.extraMinutes}m extra` : ''} (${totalMins} mins total)`
+      `${booking.durationMinutes || 60} mins${booking.extraMinutes > 0 ? ` + ${booking.extraMinutes}m extra` : ''}${booking.extraAmount > 0 ? ` (+${currency}${booking.extraAmount})` : ''} (${totalMins} mins)`
     ],
     ['Payment Mode', paymentLabel]
   ];
@@ -250,7 +250,7 @@ export const openWhatsAppTicket = (booking, settings = {}) => {
     `Game: ${booking.gameId?.name || 'Lounge Session'}`,
     `Table/Station: ${booking.resourceId?.name || 'Assigned Station'}`,
     `Date: ${dateLabel}`,
-    `Slot: ${startLabel} – ${endLabel} (${totalMins} mins)`,
+    `Slot: ${startLabel} – ${endLabel} (${totalMins} mins${booking.extraAmount > 0 ? `, incl. +${currency}${booking.extraAmount} extra` : ''})`,
     `Total: *${currency}${booking.totalAmount}* (${paymentLine})`,
     `Status: ${(booking.bookingStatus || 'confirmed').toUpperCase()}`,
     `Thank you for choosing ${loungeName}!`

@@ -200,6 +200,11 @@ const LatestBookingCard = ({ booking, isAdminView = false, onSessionUpdated }) =
                   <span className="font-serif text-xl font-bold text-gold">
                     {currencySymbol}{booking.totalAmount}
                   </span>
+                  {booking.extraAmount > 0 && (
+                    <span className="text-xxs text-secondary block">
+                      Incl. +{currencySymbol}{booking.extraAmount} extra
+                    </span>
+                  )}
                 </div>
               ) : (
                 <div>

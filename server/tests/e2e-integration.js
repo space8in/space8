@@ -723,7 +723,7 @@ const runE2E = async () => {
       throw new Error(`Customer was allowed to self-extend! Status: ${custExtendAttempt.status}`);
     }
 
-    // Permitted Staff adds 15 minutes -> session reopens & refreshes countdown from now
+    // Permitted Staff adds 15 minutes -> session reopens, refreshes countdown, & strips payment fields from response
     const staffExtendRes = await request('PATCH', `/api/bookings/${endedTestBooking._id}/session/extend`, { minutes: 15 }, staffToken);
     const refreshedEndMs = new Date(staffExtendRes.data.data?.sessionEndTime || 0).getTime();
     if (
@@ -734,8 +734,53 @@ const runE2E = async () => {
     ) {
       throw new Error(`Staff extra-time refresh failed: ${JSON.stringify(staffExtendRes.data)}`);
     }
+    if (
+      Object.prototype.hasOwnProperty.call(staffExtendRes.data.data, 'extraAmount') ||
+      Object.prototype.hasOwnProperty.call(staffExtendRes.data.data, 'totalAmount')
+    ) {
+      throw new Error('Staff extend response leaked payment fields (extraAmount/totalAmount)!');
+    }
+    const afterProportionalExtend = await Booking.findById(endedTestBooking._id);
+    if (afterProportionalExtend.extraAmount !== 63 || afterProportionalExtend.totalAmount !== 313) {
+      throw new Error(`Expected proportional +15m extra ₹63 / total ₹313, got extra=${afterProportionalExtend.extraAmount}, total=${afterProportionalExtend.totalAmount}`);
+    }
+
+    // Admin configures custom extra 15m (₹70) and 30m (₹120) rates for the game
+    const rateUpdateRes = await request(
+      'PUT',
+      `/api/rates/admin/${snookerGame._id}`,
+      { extra15MinPrice: 70, extra30MinPrice: 120 },
+      adminToken
+    );
+    if (
+      !rateUpdateRes.ok ||
+      rateUpdateRes.data.data?.pricingConfiguration?.extra15MinPrice !== 70 ||
+      rateUpdateRes.data.data?.pricingConfiguration?.extra30MinPrice !== 120
+    ) {
+      throw new Error(`Failed updating extra 15m/30m rates: ${JSON.stringify(rateUpdateRes.data)}`);
+    }
+
+    // Admin adds +15m and +30m -> custom rates added cleanly to extraAmount & totalAmount
+    const adminExt15 = await request('PATCH', `/api/bookings/${endedTestBooking._id}/session/extend`, { minutes: 15 }, adminToken);
+    if (!adminExt15.ok || adminExt15.data.data?.extraAmount !== 133 || adminExt15.data.data?.totalAmount !== 383) {
+      throw new Error(`Custom +15m extra charge failed: ${JSON.stringify(adminExt15.data)}`);
+    }
+    await Booking.updateOne({ _id: endedTestBooking._id }, { paymentStatus: 'paid', amountReceived: 383 });
+    const adminExt30 = await request('PATCH', `/api/bookings/${endedTestBooking._id}/session/extend`, { minutes: 30 }, adminToken);
+    if (
+      !adminExt30.ok ||
+      adminExt30.data.data?.extraAmount !== 253 ||
+      adminExt30.data.data?.totalAmount !== 503 ||
+      adminExt30.data.data?.paymentStatus !== 'partially_paid' ||
+      adminExt30.data.data?.depositAmount !== 383
+    ) {
+      throw new Error(`Custom +30m extra charge or paid->partially_paid balance transition failed: ${JSON.stringify(adminExt30.data)}`);
+    }
+
+    // Restore game extra rate configuration to unset & clean temp booking
+    await request('PUT', `/api/rates/admin/${snookerGame._id}`, { extra15MinPrice: null, extra30MinPrice: null }, adminToken);
     await Booking.deleteOne({ _id: endedTestBooking._id });
-    console.log('  ✅ 23. Time auto-closed on expiry (no overdue) & Staff/Admin extra-time timer refresh verified');
+    console.log('  ✅ 23. Time auto-closed on expiry, custom/proportional +15m/+30m extra-time pricing, & staff privacy verified');
 
     // 24. Upcoming Within 1 Hr Chronological Queue, Playing With Timer, Staff/Admin-Only Start, & Coupon Discount
     const todayBase = new Date();
