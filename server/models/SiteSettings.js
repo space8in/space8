@@ -75,10 +75,10 @@ const siteSettingsSchema = new mongoose.Schema(
       secondaryCtaLink: { type: String, default: '/games' }
     },
     aboutContent: {
-      title: { type: String, default: 'Crafted for Connoisseurs of the Game' },
+      title: { type: String, default: 'One Space. Built for Every Game.' },
       story: {
         type: String,
-        default: 'Founded with a passion for precision American cue sports and refined leisure, Space8 brings an elevated club atmosphere where players of all skill levels can hone their craft. From tournament-grade Simonis cloths and Aramith balls to atmospheric lounge lighting and high-fidelity sound, every detail is engineered for perfection.'
+        default: 'Space8 was created as Areekode\'s dedicated indoor social arena — bringing tournament-level 8-Ball Pool, championship snooker, and private 4K 120Hz PS5 gaming pods together under one refined roof.'
       },
       features: [
         {

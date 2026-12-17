@@ -410,7 +410,9 @@ const syncBuiltInGameAssets = async () => {
       $or: [
         { tagline: /billiards lounge/i },
         { contactEmail: /billiardslounge/i },
-        { 'heroContent.badge': /billiards/i }
+        { 'heroContent.badge': /billiards/i },
+        { 'aboutContent.story': /billiards lounge/i },
+        { 'aboutContent.title': /Connoisseurs of the Game/i }
       ]
     },
     {
@@ -418,7 +420,10 @@ const syncBuiltInGameAssets = async () => {
         loungeName: 'Space8',
         tagline: 'Luxury American Pool, Snooker & Gaming Lounge',
         contactEmail: 'space8.in@gmail.com',
-        'heroContent.badge': 'Space8 Lounge'
+        'heroContent.badge': 'Space8 Lounge',
+        'aboutContent.title': 'One Space. Built for Every Game.',
+        'aboutContent.story':
+          'Space8 was created as Areekode\'s dedicated indoor social arena — bringing tournament-level 8-Ball Pool, championship snooker, and private 4K 120Hz PS5 gaming pods together under one refined roof.'
       }
     }
   );

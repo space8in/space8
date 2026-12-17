@@ -13,7 +13,6 @@ import {
   MessageCircle,
   MapPin,
   Info,
-  DollarSign,
   Gamepad2,
   Moon,
   Sun
@@ -65,7 +64,6 @@ const Navbar = () => {
         {/* Desktop Minimal Quick Links */}
         <nav className="desktop-nav flex items-center gap-6">
           <NavLink to="/games" className={navItemClass}>Games</NavLink>
-          <NavLink to="/rates" className={navItemClass}>Rates</NavLink>
           <NavLink to="/about" className={navItemClass}>About Us</NavLink>
           <NavLink to="/location" className={navItemClass}>Location</NavLink>
           <NavLink to="/my-bookings" className={navItemClass}>My Bookings</NavLink>
@@ -141,15 +139,6 @@ const Navbar = () => {
               >
                 <Gamepad2 size={16} className="text-burgundy" />
                 <span>Play &amp; Games</span>
-              </NavLink>
-
-              <NavLink
-                to="/rates"
-                className={({ isActive }) => `popover-menu-link ${isActive ? 'active' : ''}`}
-                onClick={() => setPopoverOpen(false)}
-              >
-                <DollarSign size={16} className="text-burgundy" />
-                <span>Rates &amp; Pricing</span>
               </NavLink>
 
               <NavLink
@@ -238,24 +227,14 @@ const Navbar = () => {
                   </button>
                 </>
               ) : (
-                <>
-                  <NavLink
-                    to="/login"
-                    className="popover-menu-link"
-                    onClick={() => setPopoverOpen(false)}
-                  >
-                    <User size={16} className="text-burgundy" />
-                    <span>Sign In</span>
-                  </NavLink>
-                  <NavLink
-                    to="/register"
-                    className="popover-menu-link"
-                    onClick={() => setPopoverOpen(false)}
-                  >
-                    <ShieldCheck size={16} className="text-burgundy" />
-                    <span>Create Account</span>
-                  </NavLink>
-                </>
+                <NavLink
+                  to="/login"
+                  className="popover-menu-link"
+                  onClick={() => setPopoverOpen(false)}
+                >
+                  <User size={16} className="text-burgundy" />
+                  <span>Sign In</span>
+                </NavLink>
               )}
 
               <Link

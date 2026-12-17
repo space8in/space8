@@ -67,6 +67,13 @@ const createBooking = async (req, res, next) => {
       promoCode
     } = req.body;
 
+    if (!req.user && promoCode && String(promoCode).trim() !== '') {
+      return res.status(403).json({
+        success: false,
+        message: 'Coupon codes are available only for registered members. Please sign in to use a coupon.'
+      });
+    }
+
     const settings = (await SiteSettings.findOne()) || {};
     const bookingSettings = settings.bookingSettings || {};
 

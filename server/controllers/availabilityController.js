@@ -75,13 +75,21 @@ const calculatePrice = async (req, res, next) => {
     const [hours, minutes] = time.split(':').map(Number);
     const startAt = createVenueDate(year, month, day, hours, minutes, 0, 0, timeZone);
 
+    const cleanPromo = promoCode && String(promoCode).trim() !== '' ? String(promoCode).trim() : null;
+    const isRegisteredUser = Boolean(req.user);
+
     const priceDetails = await calculateBookingPrice(
       game,
       resource,
       startAt,
       parseInt(durationMinutes, 10),
-      promoCode
+      isRegisteredUser ? cleanPromo : null
     );
+
+    if (cleanPromo && !isRegisteredUser) {
+      priceDetails.promoStatus = 'invalid';
+      priceDetails.promoMessage = 'Coupon codes are exclusive to registered Space8 members. Please sign in to apply.';
+    }
 
     res.json({
       success: true,

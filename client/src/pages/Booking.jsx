@@ -250,13 +250,16 @@ const Booking = () => {
     const fetchPrice = async () => {
       setCalculatingPrice(true);
       try {
+        if (!isAuthenticated && promoCode) {
+          setPromoCode('');
+        }
         const res = await calculatePrice({
           gameId: selectedGame._id,
           resourceId: selectedResource === 'auto' ? null : selectedResource,
           date: selectedDate,
           time: selectedSlot.time,
           durationMinutes: selectedDuration,
-          promoCode: promoCode.trim()
+          promoCode: isAuthenticated ? promoCode.trim() : ''
         });
 
         if (res.success) {
@@ -270,7 +273,7 @@ const Booking = () => {
     };
 
     fetchPrice();
-  }, [selectedGame, selectedDate, selectedSlot, selectedDuration, selectedResource, promoCode]);
+  }, [selectedGame, selectedDate, selectedSlot, selectedDuration, selectedResource, promoCode, isAuthenticated]);
 
   const handleOpenDetailsPopup = () => {
     if (!selectedGame || !selectedDuration || !selectedSlot) {
@@ -333,7 +336,7 @@ const Booking = () => {
         date: selectedDate,
         time: selectedSlot.time,
         durationMinutes: selectedDuration,
-        promoCode: promoCode.trim()
+        promoCode: (isAuthenticated || accountPassword.trim()) ? promoCode.trim() : ''
       };
 
       if (!isAuthenticated && !accountPassword.trim()) {
@@ -934,31 +937,33 @@ const Booking = () => {
                           </>
                         )}
 
-                        {/* Promo / Coupon Code (Works for BOTH Logged-in & Guest customers) */}
-                        <div className="form-group mb-0">
-                          <label className="form-label text-xs flex items-center gap-1">
-                            <Tag size={12} className="text-gold" /> Promo / Coupon Code (Optional)
-                          </label>
-                          <input
-                            type="text"
-                            placeholder="e.g. CUE50 or LOUNGE20"
-                            value={promoCode}
-                            onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
-                            className="form-control font-mono uppercase"
-                          />
-                          {promoCode.trim() && pricingDetails && (
-                            pricingDetails.discountAmount > 0 ? (
-                              <span className="text-xxs mt-1 block font-semibold text-success">
-                                {pricingDetails.promoMessage ||
-                                  `Coupon '${promoCode.trim()}' applied! Saving ${currencySymbol}${pricingDetails.discountAmount}.`}
-                              </span>
-                            ) : pricingDetails.promoStatus === 'invalid' && pricingDetails.promoMessage ? (
-                              <span className="text-xxs mt-1 block font-semibold text-danger">
-                                {pricingDetails.promoMessage}
-                              </span>
-                            ) : null
-                          )}
-                        </div>
+                        {/* Promo / Coupon Code (Registered / Signed-In Members Only) */}
+                        {isAuthenticated && (
+                          <div className="form-group mb-0">
+                            <label className="form-label text-xs flex items-center gap-1">
+                              <Tag size={12} className="text-gold" /> Promo / Coupon Code (Optional)
+                            </label>
+                            <input
+                              type="text"
+                              placeholder="e.g. CUE50 or LOUNGE20"
+                              value={promoCode}
+                              onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
+                              className="form-control font-mono uppercase"
+                            />
+                            {promoCode.trim() && pricingDetails && (
+                              pricingDetails.discountAmount > 0 ? (
+                                <span className="text-xxs mt-1 block font-semibold text-success">
+                                  {pricingDetails.promoMessage ||
+                                    `Coupon '${promoCode.trim()}' applied! Saving ${currencySymbol}${pricingDetails.discountAmount}.`}
+                                </span>
+                              ) : pricingDetails.promoStatus === 'invalid' && pricingDetails.promoMessage ? (
+                                <span className="text-xxs mt-1 block font-semibold text-danger">
+                                  {pricingDetails.promoMessage}
+                                </span>
+                              ) : null
+                            )}
+                          </div>
+                        )}
 
                         <div className="p-2.5 bg-secondary rounded-lg border border-color flex items-center gap-2 text-xs text-secondary">
                           <ShieldCheck size={16} className="text-success flex-shrink-0" />

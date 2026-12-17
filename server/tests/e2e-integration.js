@@ -928,23 +928,20 @@ const runE2E = async () => {
     }
 
     const promoSlot = availRes.data.data.slots.filter((s) => s.isAvailable && !s.isBooked)[1];
-    const pricePreviewRes = await request('POST', '/api/availability/calculate-price', {
+
+    // Unauthenticated guest should NOT receive coupon discount in preview or booking
+    const guestPricePreview = await request('POST', '/api/availability/calculate-price', {
       gameId: snookerGame._id,
       date: dateStr,
       time: promoSlot.time,
       durationMinutes: 60,
       promoCode: 'save50now'
-    });
-    if (
-      !pricePreviewRes.ok ||
-      pricePreviewRes.data.data?.promoStatus !== 'applied' ||
-      pricePreviewRes.data.data?.discountAmount !== 50 ||
-      pricePreviewRes.data.data?.totalAmount !== pricePreviewRes.data.data.subtotal - 50
-    ) {
-      throw new Error(`Coupon preview failed: ${JSON.stringify(pricePreviewRes.data)}`);
+    }, null);
+    if (!guestPricePreview.ok || guestPricePreview.data.data?.discountAmount !== 0) {
+      throw new Error(`Guest preview unexpectedly got coupon discount: ${JSON.stringify(guestPricePreview.data)}`);
     }
 
-    const guestPromoBook = await request('POST', '/api/bookings', {
+    const guestPromoAttempt = await request('POST', '/api/bookings', {
       gameId: snookerGame._id,
       resourceId: null,
       date: dateStr,
@@ -954,14 +951,43 @@ const runE2E = async () => {
       customerPhone: '+91 96666 55555',
       promoCode: 'SAVE50NOW'
     }, null);
-    if (
-      guestPromoBook.status !== 201 ||
-      guestPromoBook.data.data?.discountAmount !== 50 ||
-      guestPromoBook.data.data?.totalAmount !== guestPromoBook.data.data.subtotal - 50
-    ) {
-      throw new Error(`Guest booking coupon discount failed: ${JSON.stringify(guestPromoBook.data)}`);
+    if (guestPromoAttempt.status !== 403) {
+      throw new Error(`Guest was allowed to submit coupon booking! Status: ${guestPromoAttempt.status}`);
     }
-    console.log(`  ✅ 24. Today-only chronological monitoring, staff-started timer, & coupon discount (-₹${guestPromoBook.data.data.discountAmount}) verified`);
+
+    // Registered member (customerToken) CAN apply coupon in preview and booking
+    const pricePreviewRes = await request('POST', '/api/availability/calculate-price', {
+      gameId: snookerGame._id,
+      date: dateStr,
+      time: promoSlot.time,
+      durationMinutes: 60,
+      promoCode: 'save50now'
+    }, customerToken);
+    if (
+      !pricePreviewRes.ok ||
+      pricePreviewRes.data.data?.promoStatus !== 'applied' ||
+      pricePreviewRes.data.data?.discountAmount !== 50 ||
+      pricePreviewRes.data.data?.totalAmount !== pricePreviewRes.data.data.subtotal - 50
+    ) {
+      throw new Error(`Member coupon preview failed: ${JSON.stringify(pricePreviewRes.data)}`);
+    }
+
+    const memberPromoBook = await request('POST', '/api/bookings', {
+      gameId: snookerGame._id,
+      resourceId: null,
+      date: dateStr,
+      time: promoSlot.time,
+      durationMinutes: 60,
+      promoCode: 'SAVE50NOW'
+    }, customerToken);
+    if (
+      memberPromoBook.status !== 201 ||
+      memberPromoBook.data.data?.discountAmount !== 50 ||
+      memberPromoBook.data.data?.totalAmount !== memberPromoBook.data.data.subtotal - 50
+    ) {
+      throw new Error(`Member booking coupon discount failed: ${JSON.stringify(memberPromoBook.data)}`);
+    }
+    console.log(`  ✅ 24. Today-only monitoring, staff-started timer, & registered-user-only coupon (-₹${memberPromoBook.data.data.discountAmount}) verified`);
 
     // 25. Dynamic Website Content & Branding Updates Reflected on Public Settings Endpoint
     const currentSettingsRes = await request('GET', '/api/site-settings');
