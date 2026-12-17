@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import {
   getBusinessHours,
   updateBusinessHours,
@@ -234,15 +235,17 @@ const AdminHours = () => {
         )}
       </div>
 
-      {/* Add Exception Modal */}
-      {showExceptionModal && (
-        <div className="modal-overlay">
-          <div className="modal-content">
-            <div className="modal-header">
-              <h3 className="font-serif font-bold text-lg text-gold">Add Special Date Exception</h3>
-              <button onClick={() => setShowExceptionModal(false)} className="btn btn-outline btn-sm">✕</button>
-            </div>
-            <form onSubmit={handleAddException}>
+      {/* Add Exception Modal (Portaled) */}
+      {showExceptionModal &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="modal-overlay" onClick={() => setShowExceptionModal(false)}>
+            <div className="modal-content" onClick={(e) => e.stopPropagation()}>
+              <div className="modal-header">
+                <h3 className="font-serif font-bold text-lg text-gold truncate">Add Special Date Exception</h3>
+                <button onClick={() => setShowExceptionModal(false)} className="btn btn-outline btn-sm flex-shrink-0">✕</button>
+              </div>
+              <form onSubmit={handleAddException} className="modal-booking-form">
               <div className="modal-body">
                 <div className="form-group">
                   <label className="form-label">Exception Date *</label>
@@ -279,7 +282,7 @@ const AdminHours = () => {
                 </div>
 
                 {!isFullClosure && (
-                  <div className="grid grid-cols-2 gap-3 p-3 bg-secondary rounded border border-color">
+                  <div className="grid grid-cols-1 sm-grid-cols-2 gap-3 p-3 bg-secondary rounded border border-color">
                     <div className="form-group mb-0">
                       <label className="form-label">Open Time</label>
                       <input
@@ -312,8 +315,9 @@ const AdminHours = () => {
               </div>
             </form>
           </div>
-        </div>
-      )}
+        </div>,
+          document.body
+        )}
     </div>
   );
 };

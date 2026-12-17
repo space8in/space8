@@ -1088,8 +1088,8 @@ const AdminBookings = () => {
               </button>
             </div>
 
-            <form onSubmit={handleManualSubmit}>
-              <div className="modal-body max-h-96 overflow-y-auto">
+            <form onSubmit={handleManualSubmit} className="modal-booking-form">
+              <div className="modal-body">
                 {manualStep === 'details' ? (
                   <>
                     <div className="grid grid-cols-1 md-grid-cols-3 gap-3 mb-3">
@@ -1371,7 +1371,7 @@ const AdminBookings = () => {
               </button>
             </div>
 
-            <form onSubmit={handleConfirmCollectPayment}>
+            <form onSubmit={handleConfirmCollectPayment} className="modal-booking-form">
               <div className="modal-body flex flex-col gap-4">
                 <div className="p-4 bg-secondary rounded-lg border border-gold flex items-center justify-between gap-3">
                   <div>
@@ -1507,7 +1507,7 @@ const AdminBookings = () => {
               </button>
             </div>
 
-            <form onSubmit={handleConfirmCancelRefund}>
+            <form onSubmit={handleConfirmCancelRefund} className="modal-booking-form">
               <div className="modal-body flex flex-col gap-4">
                 <div className="p-3 bg-secondary rounded-lg border border-color text-xs flex justify-between items-center">
                   <div>
@@ -1606,7 +1606,7 @@ const AdminBookings = () => {
 
                           <div className="form-group mb-0">
                             <label className="form-label text-xs font-bold">Refund Mode *</label>
-                            <div className="grid grid-cols-3 gap-2">
+                            <div className="grid grid-cols-1 sm-grid-cols-3 gap-2">
                               {[
                                 { id: 'upi', label: 'UPI', icon: Smartphone },
                                 { id: 'cash', label: 'Cash', icon: Banknote },

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import {
   getAdminGames,
   createAdminGame,
@@ -336,21 +337,27 @@ const AdminGames = () => {
         </div>
       </div>
 
-      {/* Add / Edit Game Modal */}
-      {showModal && (
-        <div className="modal-overlay">
-          <div className="modal-content" style={{ maxWidth: '750px' }}>
-            <div className="modal-header">
-              <h3 className="font-serif font-bold text-lg text-gold">
-                {editingGame ? `Edit Game: ${editingGame.name}` : 'Add New Game'}
-              </h3>
-              <button onClick={() => setShowModal(false)} className="btn btn-outline btn-sm">
-                ✕
-              </button>
-            </div>
+      {/* Add / Edit Game Modal (Portaled) */}
+      {showModal &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="modal-overlay" onClick={() => setShowModal(false)}>
+            <div
+              className="modal-content"
+              style={{ maxWidth: 'min(750px, calc(100vw - 1.5rem))' }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="modal-header">
+                <h3 className="font-serif font-bold text-lg text-gold truncate">
+                  {editingGame ? `Edit Game: ${editingGame.name}` : 'Add New Game'}
+                </h3>
+                <button onClick={() => setShowModal(false)} className="btn btn-outline btn-sm flex-shrink-0">
+                  ✕
+                </button>
+              </div>
 
-            <form onSubmit={handleSubmit}>
-              <div className="modal-body max-h-96 overflow-y-auto">
+              <form onSubmit={handleSubmit} className="modal-booking-form">
+                <div className="modal-body">
                 <div className="grid grid-cols-1 md-grid-cols-2 gap-4">
                   <div className="form-group">
                     <label className="form-label">Game Name *</label>
@@ -558,8 +565,9 @@ const AdminGames = () => {
               </div>
             </form>
           </div>
-        </div>
-      )}
+        </div>,
+          document.body
+        )}
     </div>
   );
 };

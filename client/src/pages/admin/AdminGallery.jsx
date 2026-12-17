@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import {
   getGallery,
   createGalleryItem,
@@ -138,17 +139,19 @@ const AdminGallery = () => {
         </div>
       )}
 
-      {/* Add Modal */}
-      {showModal && (
-        <div className="modal-overlay">
-          <div className="modal-content">
-            <div className="modal-header">
-              <h3 className="font-serif font-bold text-lg text-gold">Add Photo to Lounge Gallery</h3>
-              <button onClick={() => setShowModal(false)} className="btn btn-outline btn-sm">✕</button>
-            </div>
+      {/* Add Modal (Portaled) */}
+      {showModal &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="modal-overlay" onClick={() => setShowModal(false)}>
+            <div className="modal-content" onClick={(e) => e.stopPropagation()}>
+              <div className="modal-header">
+                <h3 className="font-serif font-bold text-lg text-gold truncate">Add Photo to Lounge Gallery</h3>
+                <button onClick={() => setShowModal(false)} className="btn btn-outline btn-sm flex-shrink-0">✕</button>
+              </div>
 
-            <form onSubmit={handleSubmit}>
-              <div className="modal-body">
+              <form onSubmit={handleSubmit} className="modal-booking-form">
+                <div className="modal-body">
                 <div className="form-group">
                   <label className="form-label">Image Title *</label>
                   <input
@@ -169,7 +172,7 @@ const AdminGallery = () => {
                   onChange={(url) => setFormData({ ...formData, imageUrl: url })}
                 />
 
-                <div className="grid grid-cols-2 gap-3 mb-3">
+                <div className="grid grid-cols-1 sm-grid-cols-2 gap-3 mb-3">
                   <div className="form-group mb-0">
                     <label className="form-label">Category</label>
                     <select
@@ -217,8 +220,9 @@ const AdminGallery = () => {
               </div>
             </form>
           </div>
-        </div>
-      )}
+        </div>,
+          document.body
+        )}
     </div>
   );
 };

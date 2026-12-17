@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import {
   getAdminOffers,
   createAdminOffer,
@@ -265,20 +266,22 @@ const AdminOffers = () => {
         </div>
       </div>
 
-      {/* Modal */}
-      {showModal && (
-        <div className="modal-overlay">
-          <div className="modal-content">
-            <div className="modal-header">
-              <h3 className="font-serif font-bold text-lg text-gold">
-                {editingOffer ? `Edit Coupon: ${editingOffer.code}` : 'Create New Coupon'}
-              </h3>
-              <button onClick={() => setShowModal(false)} className="btn btn-outline btn-sm">✕</button>
-            </div>
+      {/* Modal (Portaled) */}
+      {showModal &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="modal-overlay" onClick={() => setShowModal(false)}>
+            <div className="modal-content" onClick={(e) => e.stopPropagation()}>
+              <div className="modal-header">
+                <h3 className="font-serif font-bold text-lg text-gold truncate">
+                  {editingOffer ? `Edit Coupon: ${editingOffer.code}` : 'Create New Coupon'}
+                </h3>
+                <button onClick={() => setShowModal(false)} className="btn btn-outline btn-sm flex-shrink-0">✕</button>
+              </div>
 
-            <form onSubmit={handleSubmit}>
-              <div className="modal-body max-h-96 overflow-y-auto">
-                <div className="grid grid-cols-2 gap-3 mb-3">
+              <form onSubmit={handleSubmit} className="modal-booking-form">
+                <div className="modal-body">
+                  <div className="grid grid-cols-1 sm-grid-cols-2 gap-3 mb-3">
                   <div className="form-group mb-0">
                     <label className="form-label">Coupon Code *</label>
                     <input
@@ -303,7 +306,7 @@ const AdminOffers = () => {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-3 gap-3 mb-3">
+                <div className="grid grid-cols-1 sm-grid-cols-3 gap-3 mb-3">
                   <div className="form-group mb-0">
                     <label className="form-label">Discount Type</label>
                     <select
@@ -338,7 +341,7 @@ const AdminOffers = () => {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3 mb-3">
+                <div className="grid grid-cols-1 sm-grid-cols-2 gap-3 mb-3">
                   <div className="form-group mb-0">
                     <label className="form-label">Min Spend (₹)</label>
                     <input
@@ -359,7 +362,7 @@ const AdminOffers = () => {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3 mb-3">
+                <div className="grid grid-cols-1 sm-grid-cols-2 gap-3 mb-3">
                   <div className="form-group mb-0">
                     <label className="form-label">Start Date</label>
                     <input
@@ -411,8 +414,9 @@ const AdminOffers = () => {
               </div>
             </form>
           </div>
-        </div>
-      )}
+        </div>,
+          document.body
+        )}
     </div>
   );
 };

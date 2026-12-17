@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import {
   getCustomers,
   getCustomerDetails,
@@ -82,19 +83,19 @@ const AdminCustomers = () => {
           </p>
         </div>
 
-        <form onSubmit={handleSearch} className="flex items-center gap-2">
-          <div className="relative">
+        <form onSubmit={handleSearch} className="flex items-center gap-2 w-full sm-w-auto" style={{ minWidth: 'min(100%, 260px)' }}>
+          <div className="relative flex-1 min-w-0">
             <input
               type="text"
               placeholder="Search name, email, phone..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="form-control text-sm"
-              style={{ paddingLeft: '2.4rem', height: '38px', minWidth: '220px' }}
+              className="form-control text-sm w-full"
+              style={{ paddingLeft: '2.4rem', height: '38px' }}
             />
             <Search size={16} className="text-muted absolute left-3 top-2.5" />
           </div>
-          <button type="submit" className="btn btn-primary btn-sm">Search</button>
+          <button type="submit" className="btn btn-primary btn-sm flex-shrink-0">Search</button>
         </form>
       </div>
 
@@ -181,28 +182,34 @@ const AdminCustomers = () => {
         </div>
       </div>
 
-      {/* Inspect Customer Modal */}
-      {inspectCustomer && (
-        <div className="modal-overlay">
-          <div className="modal-content" style={{ maxWidth: '650px' }}>
-            <div className="modal-header">
-              <h3 className="font-serif font-bold text-lg text-gold">
-                Customer Profile: {inspectCustomer.customer.name}
-              </h3>
-              <button onClick={() => setInspectCustomer(null)} className="btn btn-outline btn-sm">✕</button>
-            </div>
-
-            <div className="modal-body text-sm">
-              <div className="p-3 bg-secondary rounded border border-color mb-4 grid grid-cols-2 gap-2 text-xs">
-                <div>
-                  <span className="text-muted block">Email:</span>
-                  <span className="font-bold text-main">{inspectCustomer.customer.email}</span>
-                </div>
-                <div>
-                  <span className="text-muted block">Phone:</span>
-                  <span className="font-bold text-main">{inspectCustomer.customer.phone}</span>
-                </div>
+      {/* Inspect Customer Modal (Portaled) */}
+      {inspectCustomer &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="modal-overlay" onClick={() => setInspectCustomer(null)}>
+            <div
+              className="modal-content"
+              style={{ maxWidth: 'min(650px, calc(100vw - 1.5rem))' }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="modal-header">
+                <h3 className="font-serif font-bold text-lg text-gold truncate">
+                  Customer Profile: {inspectCustomer.customer.name}
+                </h3>
+                <button onClick={() => setInspectCustomer(null)} className="btn btn-outline btn-sm flex-shrink-0">✕</button>
               </div>
+
+              <div className="modal-body text-sm">
+                <div className="p-3 bg-secondary rounded border border-color mb-4 grid grid-cols-1 sm-grid-cols-2 gap-2 text-xs">
+                  <div>
+                    <span className="text-muted block">Email:</span>
+                    <span className="font-bold text-main break-all">{inspectCustomer.customer.email}</span>
+                  </div>
+                  <div>
+                    <span className="text-muted block">Phone:</span>
+                    <span className="font-bold text-main">{inspectCustomer.customer.phone}</span>
+                  </div>
+                </div>
 
               <h4 className="font-serif font-bold text-base mb-3 text-gold">
                 Booking History ({inspectCustomer.bookings?.length || 0})
@@ -232,8 +239,9 @@ const AdminCustomers = () => {
               <button onClick={() => setInspectCustomer(null)} className="btn btn-outline btn-sm">Close</button>
             </div>
           </div>
-        </div>
-      )}
+        </div>,
+          document.body
+        )}
     </div>
   );
 };

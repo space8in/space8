@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import {
   getAdminResources,
   createAdminResource,
@@ -317,20 +318,22 @@ const AdminResources = () => {
         </div>
       </div>
 
-      {/* Add / Edit Resource Modal */}
-      {showModal && (
-        <div className="modal-overlay">
-          <div className="modal-content">
-            <div className="modal-header">
-              <h3 className="font-serif font-bold text-lg text-gold">
-                {editingResource ? `Edit Table: ${editingResource.name}` : 'Add Table / Station'}
-              </h3>
-              <button onClick={() => setShowModal(false)} className="btn btn-outline btn-sm">
-                ✕
-              </button>
-            </div>
+      {/* Add / Edit Resource Modal (Portaled) */}
+      {showModal &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="modal-overlay" onClick={() => setShowModal(false)}>
+            <div className="modal-content" onClick={(e) => e.stopPropagation()}>
+              <div className="modal-header">
+                <h3 className="font-serif font-bold text-lg text-gold truncate">
+                  {editingResource ? `Edit Table: ${editingResource.name}` : 'Add Table / Station'}
+                </h3>
+                <button onClick={() => setShowModal(false)} className="btn btn-outline btn-sm flex-shrink-0">
+                  ✕
+                </button>
+              </div>
 
-            <form onSubmit={handleSubmit}>
+              <form onSubmit={handleSubmit} className="modal-booking-form">
               <div className="modal-body">
                 <div className="form-group">
                   <label className="form-label">Table or Station Name *</label>
@@ -437,24 +440,27 @@ const AdminResources = () => {
               </div>
             </form>
           </div>
-        </div>
-      )}
+        </div>,
+          document.body
+        )}
 
-      {/* Maintenance Scheduler Modal */}
-      {maintenanceResource && (
-        <div className="modal-overlay">
-          <div className="modal-content">
-            <div className="modal-header">
-              <h3 className="font-serif font-bold text-lg text-warning flex items-center gap-2">
-                <Wrench size={20} />
-                <span>Schedule Table Maintenance: {maintenanceResource.name}</span>
-              </h3>
-              <button onClick={() => setMaintenanceResource(null)} className="btn btn-outline btn-sm">
-                ✕
-              </button>
-            </div>
+      {/* Maintenance Scheduler Modal (Portaled) */}
+      {maintenanceResource &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="modal-overlay" onClick={() => setMaintenanceResource(null)}>
+            <div className="modal-content" onClick={(e) => e.stopPropagation()}>
+              <div className="modal-header">
+                <h3 className="font-serif font-bold text-lg text-warning flex items-center gap-2 truncate">
+                  <Wrench size={20} className="flex-shrink-0" />
+                  <span className="truncate">Schedule Table Maintenance: {maintenanceResource.name}</span>
+                </h3>
+                <button onClick={() => setMaintenanceResource(null)} className="btn btn-outline btn-sm flex-shrink-0">
+                  ✕
+                </button>
+              </div>
 
-            <form onSubmit={handleAddMaintenance}>
+              <form onSubmit={handleAddMaintenance} className="modal-booking-form">
               <div className="modal-body">
                 <p className="text-xs text-secondary mb-4">
                   During this maintenance window, our availability engine will automatically block this table from online customer reservations.
@@ -515,8 +521,9 @@ const AdminResources = () => {
               </div>
             </form>
           </div>
-        </div>
-      )}
+        </div>,
+          document.body
+        )}
     </div>
   );
 };
