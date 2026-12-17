@@ -212,7 +212,9 @@ const Home = () => {
     'Experience world-class American tournament pool, championship snooker tables, next-gen PS5 gaming pods. Book online in seconds.';
   const rawBadge = settings?.heroContent?.badge?.trim();
   const customBadge =
-    rawBadge && rawBadge !== 'Space8 Premium Billiards & Lounge' ? rawBadge : null;
+    rawBadge && rawBadge !== 'Space8 Premium Billiards & Lounge' && rawBadge !== 'Space8 Lounge'
+      ? rawBadge
+      : null;
 
   return (
     <div className="home-page">
@@ -268,7 +270,7 @@ const Home = () => {
                         className="text-xs font-bold mt-1 inline-block"
                         style={{ color: 'rgba(255,255,255,0.88)' }}
                       >
-                        From {currencySymbol}{price}/{unit} • Pay after play
+                        From {currencySymbol}{price}/{unit}
                       </span>
                     )}
                   </div>

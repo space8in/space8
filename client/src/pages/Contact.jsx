@@ -97,7 +97,7 @@ const Contact = () => {
                   <div>
                     <h5 className="font-bold text-sm text-main">Email Inquiries</h5>
                     <p className="text-xs text-secondary mt-0.5">
-                      {settings?.contactEmail || 'contact@billiardslounge.site'}
+                      {settings?.contactEmail || 'space8.in@gmail.com'}
                     </p>
                   </div>
                 </div>

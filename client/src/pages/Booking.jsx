@@ -404,7 +404,7 @@ const Booking = () => {
                 What are you <span className="text-burgundy italic">playing</span> today?
               </h1>
               <p className="text-secondary text-sm mt-1">
-                Select a game to check live slot times. Pay after play — instant Order ID.
+                Select a game to check live slot times and reserve your table.
               </p>
             </div>
 
@@ -483,7 +483,7 @@ const Booking = () => {
                   {selectedGame.name}
                 </h1>
                 <p className="text-xs text-secondary">
-                  Pay after play • Order ID issued on confirmation
+                  Select date, duration &amp; live time slot
                 </p>
               </div>
             </div>
@@ -739,7 +739,7 @@ const Booking = () => {
                     <p className="font-bold text-sm text-main truncate">Select a time slot</p>
                     <p className="text-xs text-secondary truncate">
                       {estimatedRateForDuration
-                        ? `${currencySymbol}${estimatedRateForDuration} total • Pay after play`
+                        ? `${currencySymbol}${estimatedRateForDuration} total`
                         : 'Pick date, duration & time above'}
                     </p>
                   </>
@@ -791,7 +791,6 @@ const Booking = () => {
                         <h3 className="font-serif font-bold text-base md-text-lg text-main truncate">
                           {isAuthenticated ? 'Confirm Booking' : 'Your Booking Details'}
                         </h3>
-                        <span className="badge badge-gold">Pay After Play</span>
                       </div>
                       <button
                         type="button"
@@ -964,8 +963,8 @@ const Booking = () => {
                         <div className="p-2.5 bg-secondary rounded-lg border border-color flex items-center gap-2 text-xs text-secondary">
                           <ShieldCheck size={16} className="text-success flex-shrink-0" />
                           <span>
-                            <strong className="text-main">Pay After Play:</strong> Pay {currencySymbol}
-                            {pricingDetails?.totalAmount ?? estimatedRateForDuration ?? selectedGame.pricingConfiguration?.basePrice} via Cash or UPI after your session.
+                            Total Payable: <strong className="text-main">{currencySymbol}
+                            {pricingDetails?.totalAmount ?? estimatedRateForDuration ?? selectedGame.pricingConfiguration?.basePrice}</strong> (Cash or UPI at desk)
                           </span>
                         </div>
                       </div>

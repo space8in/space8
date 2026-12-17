@@ -58,6 +58,14 @@ export const AuthProvider = ({ children }) => {
         password
       });
       if (res.data.success) {
+        if (res.data.requiresOtp) {
+          toast.success(res.data.message || 'Verification OTP sent to admin email.');
+          return {
+            success: true,
+            requiresOtp: true,
+            email: res.data.email
+          };
+        }
         persistSession(res.data.user, res.data.token);
         toast.success(`Welcome back, ${res.data.user.name}!`);
         return { success: true, user: res.data.user };

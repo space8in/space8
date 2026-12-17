@@ -111,8 +111,8 @@ const AdminBookings = () => {
   // Details Modal
   const [inspectBooking, setInspectBooking] = useState(null);
 
-  const fetchBookingsList = async () => {
-    setLoading(true);
+  const fetchBookingsList = async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const params = {
         page: currentPage,
@@ -130,15 +130,23 @@ const AdminBookings = () => {
         setTotalCount(res.totalCount || 0);
       }
     } catch (err) {
-      toast.error('Failed to load reservations.');
+      if (!silent) toast.error('Failed to load reservations.');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchBookingsList();
+    fetchBookingsList(false);
   }, [currentPage, statusFilter, gameFilter, dateFilter]);
+
+  // Silent 3-second auto-refresh so every new booking appears automatically without reloading the page
+  useEffect(() => {
+    const interval = setInterval(() => {
+      fetchBookingsList(true);
+    }, 3000);
+    return () => clearInterval(interval);
+  }, [currentPage, statusFilter, gameFilter, dateFilter, searchTerm]);
 
   // Load games and resources on mount
   useEffect(() => {
@@ -1131,557 +1139,557 @@ const AdminBookings = () => {
                         </div>
                       </div>
 
-                  <div className="grid grid-cols-1 md-grid-cols-2 gap-3 mb-3">
-                    <div className="form-group mb-0">
-                      <label className="form-label">Game *</label>
-                      <select
-                        required
-                        value={manualForm.gameId}
-                        onChange={(e) => setManualForm({ ...manualForm, gameId: e.target.value, resourceId: 'auto' })}
-                        className="form-select"
-                      >
-                        <option value="">Select Game</option>
-                        {games.map(g => (
-                          <option key={g._id} value={g._id}>{g.name}</option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div className="form-group mb-0">
-                      <label className="form-label">Table / Resource *</label>
-                      <select
-                        value={manualForm.resourceId}
-                        onChange={(e) => setManualForm({ ...manualForm, resourceId: e.target.value })}
-                        className="form-select"
-                      >
-                        <option value="auto">⚡ Auto-Assign Best Available Table</option>
-                        {filteredResourcesForManual.map(r => (
-                          <option key={r._id} value={r._id}>{r.name} ({r.resourceCode})</option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 md-grid-cols-3 gap-3 mb-3">
-                    <div className="form-group mb-0">
-                      <label className="form-label">Date *</label>
-                      <input
-                        type="date"
-                        required
-                        value={manualForm.date}
-                        onChange={(e) => setManualForm({ ...manualForm, date: e.target.value })}
-                        className="form-control"
-                      />
-                    </div>
-
-                    <div className="form-group mb-0">
-                      <label className="form-label">Start Time *</label>
-                      <input
-                        type="time"
-                        required
-                        value={manualForm.time}
-                        onChange={(e) => setManualForm({ ...manualForm, time: e.target.value })}
-                        className="form-control"
-                      />
-                    </div>
-
-                    <div className="form-group mb-0">
-                      <label className="form-label">Duration (Mins) *</label>
-                      <select
-                        value={manualForm.durationMinutes}
-                        onChange={(e) => setManualForm({ ...manualForm, durationMinutes: Number(e.target.value) })}
-                        className="form-select"
-                      >
-                        <option value={30}>30 Minutes</option>
-                        <option value={60}>60 Minutes</option>
-                        <option value={90}>90 Minutes</option>
-                        <option value={120}>120 Minutes</option>
-                        <option value={180}>180 Minutes</option>
-                      </select>
-                    </div>
-                  </div>
-
-                  {isAdmin && (
-                    <div className="grid grid-cols-1 md-grid-cols-2 gap-3 mb-3">
-                      <div className="form-group mb-0">
-                        <label className="form-label">Payment Status</label>
-                        <select
-                          value={manualForm.paymentStatus}
-                          onChange={(e) => setManualForm({ ...manualForm, paymentStatus: e.target.value })}
-                          className="form-select"
-                        >
-                          <option value="unpaid">Unpaid</option>
-                          <option value="paid">Paid</option>
-                        </select>
-                      </div>
-
-                      <div className="form-group mb-0">
-                        <label className="form-label">Custom Price Override (Optional)</label>
-                        <input
-                          type="number"
-                          placeholder="Leave empty for calculated rate"
-                          value={manualForm.totalAmount}
-                          onChange={(e) => setManualForm({ ...manualForm, totalAmount: e.target.value })}
-                          className="form-control"
-                        />
-                      </div>
-                    </div>
-                  )}
-                </>
-                ) : (
-                <div className="flex flex-col gap-4">
-                  {/* Booking & Calculated Payable Summary */}
-                  <div className="p-4 bg-secondary rounded-lg border border-gold flex items-center justify-between flex-wrap gap-3">
-                    <div>
-                      <p className="text-xs text-muted uppercase font-bold">Reservation Summary</p>
-                      <p className="font-bold text-main text-base">
-                        {manualForm.customerName} ({manualForm.customerPhone})
-                      </p>
-                      <p className="text-xs text-secondary mt-0.5">
-                        {games.find((g) => g._id === manualForm.gameId)?.name || 'Game'} • {manualForm.date} at {manualForm.time} ({manualForm.durationMinutes} mins)
-                      </p>
-                    </div>
-                    <div className="text-right">
-                      <span className="text-xs text-muted block">Amount to Pay</span>
-                      <span className="font-serif font-bold text-2xl text-gold">
-                        {currencySymbol}{calculatedAmount}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Payment Mode Selection (UPI or Cash) */}
-                  <div>
-                    <label className="form-label font-bold text-sm mb-2">Select Paid Mode *</label>
-                    <div className="grid grid-cols-2 gap-3">
-                      <button
-                        type="button"
-                        onClick={() => setManualForm({ ...manualForm, paymentMode: 'upi' })}
-                        className={`p-3.5 rounded-lg border flex items-center justify-center gap-2 font-bold transition-all ${manualForm.paymentMode === 'upi'
-                          ? 'bg-primary-burgundy border-gold text-white shadow-md'
-                          : 'bg-secondary border-color text-secondary hover:border-gold'
-                          }`}
-                      >
-                        <Smartphone size={18} className="text-gold" />
-                        <span>UPI Payment</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => setManualForm({ ...manualForm, paymentMode: 'cash' })}
-                        className={`p-3.5 rounded-lg border flex items-center justify-center gap-2 font-bold transition-all ${manualForm.paymentMode === 'cash'
-                          ? 'bg-primary-burgundy border-gold text-white shadow-md'
-                          : 'bg-secondary border-color text-secondary hover:border-gold'
-                          }`}
-                      >
-                        <Banknote size={18} className="text-gold" />
-                        <span>Cash Payment</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Amount Received & Optional Reference */}
-                  <div className="grid grid-cols-1 md-grid-cols-2 gap-3">
-                    <div className="form-group mb-0">
-                      <label className="form-label font-bold text-sm">
-                        Amount Received ({currencySymbol}) *
-                      </label>
-                      <input
-                        type="number"
-                        required
-                        min={0}
-                        value={manualForm.amountReceived}
-                        onChange={(e) => setManualForm({ ...manualForm, amountReceived: e.target.value })}
-                        className="form-control font-bold text-gold"
-                      />
-                    </div>
-
-                    {manualForm.paymentMode === 'upi' && (
-                      <div className="form-group mb-0">
-                        <label className="form-label text-sm">UPI / Transaction Ref (Optional)</label>
-                        <input
-                          type="text"
-                          placeholder="e.g. UTR / GPay Ref"
-                          value={manualForm.paymentReference}
-                          onChange={(e) => setManualForm({ ...manualForm, paymentReference: e.target.value })}
-                          className="form-control"
-                        />
-                      </div>
-                    )}
-                  </div>
-                </div>
-                  )}
-            </div>
-
-            <div className="modal-footer flex items-center justify-between gap-2">
-              {manualStep === 'payment' ? (
-                <button
-                  type="button"
-                  onClick={() => setManualStep('details')}
-                  className="btn btn-outline btn-sm flex items-center gap-1"
-                >
-                  <ArrowLeft size={14} />
-                  <span>Back</span>
-                </button>
-              ) : (
-                <span />
-              )}
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowManualModal(false)}
-                  className="btn btn-outline btn-sm"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={creatingBooking || calculatingManualPrice}
-                  className="btn btn-gold btn-sm font-bold"
-                >
-                  {calculatingManualPrice
-                    ? 'Calculating Amount...'
-                    : creatingBooking
-                      ? 'Saving Reservation...'
-                      : manualStep === 'details' && isAdmin && manualForm.paymentStatus === 'paid'
-                        ? 'Proceed to Payment →'
-                        : manualStep === 'payment'
-                          ? `Confirm ${manualForm.paymentMode.toUpperCase()} Paid & Reserve`
-                          : 'Create Reservation'}
-                </button>
-              </div>
-            </div>
-          </form>
-            </div>
-          </div >,
-  document.body
-        )}
-
-{/* Collect Payment Modal (for Unpaid Existing Bookings, Portaled) */ }
-{
-  collectPaymentBooking &&
-    typeof document !== 'undefined' &&
-    createPortal(
-      <div className="modal-overlay" onClick={() => setCollectPaymentBooking(null)}>
-        <div className="modal-content" style={{ maxWidth: 'min(480px, calc(100vw - 1.5rem))' }} onClick={(e) => e.stopPropagation()}>
-          <div className="modal-header">
-            <h3 className="font-serif font-bold text-lg text-gold flex items-center gap-2">
-              <CreditCard size={20} />
-              <span>Collect Booking Payment</span>
-            </h3>
-            <button onClick={() => setCollectPaymentBooking(null)} className="btn btn-outline btn-sm">
-              ✕
-            </button>
-          </div>
-
-          <form onSubmit={handleConfirmCollectPayment} className="modal-booking-form">
-            <div className="modal-body flex flex-col gap-4">
-              <div className="p-4 bg-secondary rounded-lg border border-gold flex items-center justify-between gap-3">
-                <div>
-                  <span className="font-mono text-xs text-gold font-bold">
-                    {collectPaymentBooking.bookingReference}
-                  </span>
-                  <p className="font-bold text-main text-base">
-                    {collectPaymentBooking.customerName}
-                  </p>
-                  <p className="text-xs text-secondary">
-                    {collectPaymentBooking.gameId?.name} • {collectPaymentBooking.resourceId?.name}
-                  </p>
-                </div>
-                <div className="text-right">
-                  <span className="text-xs text-muted block">Amount to Be Paid</span>
-                  <span className="font-serif font-bold text-2xl text-gold">
-                    {currencySymbol}
-                    {Math.max(
-                      0,
-                      Number(collectPaymentBooking.totalAmount || 0) -
-                      (collectPaymentBooking.paymentStatus === 'partially_paid'
-                        ? Number(collectPaymentBooking.depositAmount || 0)
-                        : 0)
-                    )}
-                  </span>
-                </div>
-              </div>
-
-              <div>
-                <label className="form-label font-bold text-sm mb-2">Payment Mode *</label>
-                <div className="grid grid-cols-2 gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setCollectMode('upi')}
-                    className={`p-3 rounded-lg border flex items-center justify-center gap-2 font-bold transition-all ${collectMode === 'upi'
-                      ? 'bg-primary-burgundy border-gold text-white shadow-md'
-                      : 'bg-secondary border-color text-secondary hover:border-gold'
-                      }`}
-                  >
-                    <Smartphone size={18} className="text-gold" />
-                    <span>UPI</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setCollectMode('cash')}
-                    className={`p-3 rounded-lg border flex items-center justify-center gap-2 font-bold transition-all ${collectMode === 'cash'
-                      ? 'bg-primary-burgundy border-gold text-white shadow-md'
-                      : 'bg-secondary border-color text-secondary hover:border-gold'
-                      }`}
-                  >
-                    <Banknote size={18} className="text-gold" />
-                    <span>Cash</span>
-                  </button>
-                </div>
-              </div>
-
-              <div className="form-group mb-0">
-                <label className="form-label font-bold text-sm">
-                  Amount Received ({currencySymbol}) *
-                </label>
-                <input
-                  type="number"
-                  required
-                  min={0}
-                  value={collectAmountReceived}
-                  onChange={(e) => setCollectAmountReceived(e.target.value)}
-                  className="form-control font-bold text-gold"
-                />
-              </div>
-
-              {collectMode === 'upi' && (
-                <div className="form-group mb-0">
-                  <label className="form-label text-sm">UPI / Transaction Ref (Optional)</label>
-                  <input
-                    type="text"
-                    placeholder="e.g. UTR / PhonePe Ref"
-                    value={collectReference}
-                    onChange={(e) => setCollectReference(e.target.value)}
-                    className="form-control"
-                  />
-                </div>
-              )}
-            </div>
-
-            <div className="modal-footer">
-              <button
-                type="button"
-                onClick={() => setCollectPaymentBooking(null)}
-                className="btn btn-outline btn-sm"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={collectingPayment}
-                className="btn btn-gold btn-sm font-bold"
-              >
-                {collectingPayment
-                  ? 'Recording Payment...'
-                  : `Confirm ${collectMode.toUpperCase()} Amount Received`}
-              </button>
-            </div>
-          </form>
-        </div>
-      </div>,
-      document.body
-    )
-}
-
-{/* Admin Cancel & Refund Booking Modal (Portaled) */ }
-{
-  cancelRefundBooking &&
-    typeof document !== 'undefined' &&
-    createPortal(
-      <div className="modal-overlay" onClick={() => setCancelRefundBooking(null)}>
-        <div className="modal-content" style={{ maxWidth: 'min(500px, calc(100vw - 1.5rem))' }} onClick={(e) => e.stopPropagation()}>
-          <div className="modal-header">
-            <h3 className="font-serif font-bold text-lg text-danger flex items-center gap-2">
-              {cancelRefundAction === 'refund' ? <RotateCcw size={18} className="text-gold" /> : <AlertTriangle size={18} />}
-              <span>
-                {cancelRefundAction === 'refund'
-                  ? 'Issue Refund to Customer'
-                  : 'Cancel Booking & Refund'}
-              </span>
-            </h3>
-            <button
-              type="button"
-              onClick={() => setCancelRefundBooking(null)}
-              className="btn btn-outline btn-sm"
-            >
-              ✕
-            </button>
-          </div>
-
-          <form onSubmit={handleConfirmCancelRefund} className="modal-booking-form">
-            <div className="modal-body flex flex-col gap-4">
-              <div className="p-3 bg-secondary rounded-lg border border-color text-xs flex justify-between items-center">
-                <div>
-                  <span className="font-mono font-bold text-gold block">
-                    {cancelRefundBooking.bookingReference}
-                  </span>
-                  <span className="text-main font-semibold">
-                    {cancelRefundBooking.customerName}
-                  </span>
-                  <span className="text-muted block">
-                    {cancelRefundBooking.gameId?.name} • {cancelRefundBooking.resourceId?.name}
-                  </span>
-                </div>
-                {isAdmin && (
-                  <div className="text-right">
-                    <span className="text-muted block">Booking Total</span>
-                    <span className="font-serif font-bold text-lg text-gold">
-                      {currencySymbol}{cancelRefundBooking.totalAmount}
-                    </span>
-                  </div>
-                )}
-              </div>
-
-              {cancelRefundAction === 'cancel' && (
-                <div className="form-group mb-0">
-                  <label className="form-label text-sm font-bold">
-                    Cancellation / Shop Issue Reason *
-                  </label>
-                  <div className="flex flex-wrap gap-1.5 mb-2">
-                    {[
-                      'Shop / Table Maintenance Issue',
-                      'Power / Technical Outage',
-                      'Table Unavailable',
-                      'Customer Request'
-                    ].map((preset) => (
-                      <button
-                        key={preset}
-                        type="button"
-                        onClick={() => setCancelReasonInput(preset)}
-                        className={`btn btn-xs ${cancelReasonInput === preset ? 'btn-gold' : 'btn-outline'
-                          }`}
-                      >
-                        {preset}
-                      </button>
-                    ))}
-                  </div>
-                  <textarea
-                    rows={2}
-                    required
-                    placeholder="Explain reason for cancellation..."
-                    value={cancelReasonInput}
-                    onChange={(e) => setCancelReasonInput(e.target.value)}
-                    className="form-control"
-                  />
-                </div>
-              )}
-
-              {isAdmin &&
-                (cancelRefundBooking.paymentStatus === 'paid' ||
-                  cancelRefundBooking.paymentStatus === 'partially_paid' ||
-                  Number(cancelRefundBooking.amountReceived) > 0 ||
-                  cancelRefundAction === 'refund') && (
-                  <div className="p-3 bg-secondary rounded-lg border border-gold flex flex-col gap-3">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold uppercase tracking-wider text-gold">
-                        Customer Refund Details
-                      </span>
-                      {cancelRefundAction === 'cancel' && (
-                        <label className="flex items-center gap-2 text-xs text-main cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={issueRefundToggle}
-                            onChange={(e) => setIssueRefundToggle(e.target.checked)}
-                          />
-                          <span>Issue Refund</span>
-                        </label>
-                      )}
-                    </div>
-
-                    {(issueRefundToggle || cancelRefundAction === 'refund') && (
-                      <>
+                      <div className="grid grid-cols-1 md-grid-cols-2 gap-3 mb-3">
                         <div className="form-group mb-0">
-                          <label className="form-label text-xs font-bold">
-                            Refund Amount ({currencySymbol}) *
+                          <label className="form-label">Game *</label>
+                          <select
+                            required
+                            value={manualForm.gameId}
+                            onChange={(e) => setManualForm({ ...manualForm, gameId: e.target.value, resourceId: 'auto' })}
+                            className="form-select"
+                          >
+                            <option value="">Select Game</option>
+                            {games.map(g => (
+                              <option key={g._id} value={g._id}>{g.name}</option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div className="form-group mb-0">
+                          <label className="form-label">Table / Resource *</label>
+                          <select
+                            value={manualForm.resourceId}
+                            onChange={(e) => setManualForm({ ...manualForm, resourceId: e.target.value })}
+                            className="form-select"
+                          >
+                            <option value="auto">⚡ Auto-Assign Best Available Table</option>
+                            {filteredResourcesForManual.map(r => (
+                              <option key={r._id} value={r._id}>{r.name} ({r.resourceCode})</option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 md-grid-cols-3 gap-3 mb-3">
+                        <div className="form-group mb-0">
+                          <label className="form-label">Date *</label>
+                          <input
+                            type="date"
+                            required
+                            value={manualForm.date}
+                            onChange={(e) => setManualForm({ ...manualForm, date: e.target.value })}
+                            className="form-control"
+                          />
+                        </div>
+
+                        <div className="form-group mb-0">
+                          <label className="form-label">Start Time *</label>
+                          <input
+                            type="time"
+                            required
+                            value={manualForm.time}
+                            onChange={(e) => setManualForm({ ...manualForm, time: e.target.value })}
+                            className="form-control"
+                          />
+                        </div>
+
+                        <div className="form-group mb-0">
+                          <label className="form-label">Duration (Mins) *</label>
+                          <select
+                            value={manualForm.durationMinutes}
+                            onChange={(e) => setManualForm({ ...manualForm, durationMinutes: Number(e.target.value) })}
+                            className="form-select"
+                          >
+                            <option value={30}>30 Minutes</option>
+                            <option value={60}>60 Minutes</option>
+                            <option value={90}>90 Minutes</option>
+                            <option value={120}>120 Minutes</option>
+                            <option value={180}>180 Minutes</option>
+                          </select>
+                        </div>
+                      </div>
+
+                      {isAdmin && (
+                        <div className="grid grid-cols-1 md-grid-cols-2 gap-3 mb-3">
+                          <div className="form-group mb-0">
+                            <label className="form-label">Payment Status</label>
+                            <select
+                              value={manualForm.paymentStatus}
+                              onChange={(e) => setManualForm({ ...manualForm, paymentStatus: e.target.value })}
+                              className="form-select"
+                            >
+                              <option value="unpaid">Unpaid</option>
+                              <option value="paid">Paid</option>
+                            </select>
+                          </div>
+
+                          <div className="form-group mb-0">
+                            <label className="form-label">Custom Price Override (Optional)</label>
+                            <input
+                              type="number"
+                              placeholder="Leave empty for calculated rate"
+                              value={manualForm.totalAmount}
+                              onChange={(e) => setManualForm({ ...manualForm, totalAmount: e.target.value })}
+                              className="form-control"
+                            />
+                          </div>
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <div className="flex flex-col gap-4">
+                      {/* Booking & Calculated Payable Summary */}
+                      <div className="p-4 bg-secondary rounded-lg border border-gold flex items-center justify-between flex-wrap gap-3">
+                        <div>
+                          <p className="text-xs text-muted uppercase font-bold">Reservation Summary</p>
+                          <p className="font-bold text-main text-base">
+                            {manualForm.customerName} ({manualForm.customerPhone})
+                          </p>
+                          <p className="text-xs text-secondary mt-0.5">
+                            {games.find((g) => g._id === manualForm.gameId)?.name || 'Game'} • {manualForm.date} at {manualForm.time} ({manualForm.durationMinutes} mins)
+                          </p>
+                        </div>
+                        <div className="text-right">
+                          <span className="text-xs text-muted block">Amount to Pay</span>
+                          <span className="font-serif font-bold text-2xl text-gold">
+                            {currencySymbol}{calculatedAmount}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Payment Mode Selection (UPI or Cash) */}
+                      <div>
+                        <label className="form-label font-bold text-sm mb-2">Select Paid Mode *</label>
+                        <div className="grid grid-cols-2 gap-3">
+                          <button
+                            type="button"
+                            onClick={() => setManualForm({ ...manualForm, paymentMode: 'upi' })}
+                            className={`p-3.5 rounded-lg border flex items-center justify-center gap-2 font-bold transition-all ${manualForm.paymentMode === 'upi'
+                              ? 'bg-primary-burgundy border-gold text-white shadow-md'
+                              : 'bg-secondary border-color text-secondary hover:border-gold'
+                              }`}
+                          >
+                            <Smartphone size={18} className="text-gold" />
+                            <span>UPI Payment</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => setManualForm({ ...manualForm, paymentMode: 'cash' })}
+                            className={`p-3.5 rounded-lg border flex items-center justify-center gap-2 font-bold transition-all ${manualForm.paymentMode === 'cash'
+                              ? 'bg-primary-burgundy border-gold text-white shadow-md'
+                              : 'bg-secondary border-color text-secondary hover:border-gold'
+                              }`}
+                          >
+                            <Banknote size={18} className="text-gold" />
+                            <span>Cash Payment</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Amount Received & Optional Reference */}
+                      <div className="grid grid-cols-1 md-grid-cols-2 gap-3">
+                        <div className="form-group mb-0">
+                          <label className="form-label font-bold text-sm">
+                            Amount Received ({currencySymbol}) *
                           </label>
                           <input
                             type="number"
                             required
                             min={0}
-                            value={refundAmountInput}
-                            onChange={(e) => setRefundAmountInput(e.target.value)}
+                            value={manualForm.amountReceived}
+                            onChange={(e) => setManualForm({ ...manualForm, amountReceived: e.target.value })}
                             className="form-control font-bold text-gold"
                           />
                         </div>
 
-                        <div className="form-group mb-0">
-                          <label className="form-label text-xs font-bold">Refund Mode *</label>
-                          <div className="grid grid-cols-1 sm-grid-cols-3 gap-2">
-                            {[
-                              { id: 'upi', label: 'UPI', icon: Smartphone },
-                              { id: 'cash', label: 'Cash', icon: Banknote },
-                              { id: 'original', label: 'Original', icon: RotateCcw }
-                            ].map((m) => {
-                              const IconComp = m.icon;
-                              return (
-                                <button
-                                  key={m.id}
-                                  type="button"
-                                  onClick={() => setRefundModeInput(m.id)}
-                                  className={`p-2 rounded border flex items-center justify-center gap-1.5 text-xs font-bold ${refundModeInput === m.id
-                                    ? 'bg-primary-burgundy border-gold text-white'
-                                    : 'bg-tertiary border-color text-secondary hover:border-gold'
-                                    }`}
-                                >
-                                  <IconComp size={14} className="text-gold" />
-                                  <span>{m.label}</span>
-                                </button>
-                              );
-                            })}
+                        {manualForm.paymentMode === 'upi' && (
+                          <div className="form-group mb-0">
+                            <label className="form-label text-sm">UPI / Transaction Ref (Optional)</label>
+                            <input
+                              type="text"
+                              placeholder="e.g. UTR / GPay Ref"
+                              value={manualForm.paymentReference}
+                              onChange={(e) => setManualForm({ ...manualForm, paymentReference: e.target.value })}
+                              className="form-control"
+                            />
                           </div>
-                        </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
 
-                        <div className="form-group mb-0">
-                          <label className="form-label text-xs">
-                            Refund Reference / Txn ID (Optional)
-                          </label>
-                          <input
-                            type="text"
-                            placeholder="e.g. UPI Refund Ref / Cash Voucher"
-                            value={refundRefInput}
-                            onChange={(e) => setRefundRefInput(e.target.value)}
-                            className="form-control"
-                          />
-                        </div>
-                      </>
+                <div className="modal-footer flex items-center justify-between gap-2">
+                  {manualStep === 'payment' ? (
+                    <button
+                      type="button"
+                      onClick={() => setManualStep('details')}
+                      className="btn btn-outline btn-sm flex items-center gap-1"
+                    >
+                      <ArrowLeft size={14} />
+                      <span>Back</span>
+                    </button>
+                  ) : (
+                    <span />
+                  )}
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowManualModal(false)}
+                      className="btn btn-outline btn-sm"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={creatingBooking || calculatingManualPrice}
+                      className="btn btn-gold btn-sm font-bold"
+                    >
+                      {calculatingManualPrice
+                        ? 'Calculating Amount...'
+                        : creatingBooking
+                          ? 'Saving Reservation...'
+                          : manualStep === 'details' && isAdmin && manualForm.paymentStatus === 'paid'
+                            ? 'Proceed to Payment →'
+                            : manualStep === 'payment'
+                              ? `Confirm ${manualForm.paymentMode.toUpperCase()} Paid & Reserve`
+                              : 'Create Reservation'}
+                    </button>
+                  </div>
+                </div>
+              </form>
+            </div>
+          </div >,
+          document.body
+        )}
+
+      {/* Collect Payment Modal (for Unpaid Existing Bookings, Portaled) */}
+      {
+        collectPaymentBooking &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="modal-overlay" onClick={() => setCollectPaymentBooking(null)}>
+            <div className="modal-content" style={{ maxWidth: 'min(480px, calc(100vw - 1.5rem))' }} onClick={(e) => e.stopPropagation()}>
+              <div className="modal-header">
+                <h3 className="font-serif font-bold text-lg text-gold flex items-center gap-2">
+                  <CreditCard size={20} />
+                  <span>Collect Booking Payment</span>
+                </h3>
+                <button onClick={() => setCollectPaymentBooking(null)} className="btn btn-outline btn-sm">
+                  ✕
+                </button>
+              </div>
+
+              <form onSubmit={handleConfirmCollectPayment} className="modal-booking-form">
+                <div className="modal-body flex flex-col gap-4">
+                  <div className="p-4 bg-secondary rounded-lg border border-gold flex items-center justify-between gap-3">
+                    <div>
+                      <span className="font-mono text-xs text-gold font-bold">
+                        {collectPaymentBooking.bookingReference}
+                      </span>
+                      <p className="font-bold text-main text-base">
+                        {collectPaymentBooking.customerName}
+                      </p>
+                      <p className="text-xs text-secondary">
+                        {collectPaymentBooking.gameId?.name} • {collectPaymentBooking.resourceId?.name}
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <span className="text-xs text-muted block">Amount to Be Paid</span>
+                      <span className="font-serif font-bold text-2xl text-gold">
+                        {currencySymbol}
+                        {Math.max(
+                          0,
+                          Number(collectPaymentBooking.totalAmount || 0) -
+                          (collectPaymentBooking.paymentStatus === 'partially_paid'
+                            ? Number(collectPaymentBooking.depositAmount || 0)
+                            : 0)
+                        )}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="form-label font-bold text-sm mb-2">Payment Mode *</label>
+                    <div className="grid grid-cols-2 gap-3">
+                      <button
+                        type="button"
+                        onClick={() => setCollectMode('upi')}
+                        className={`p-3 rounded-lg border flex items-center justify-center gap-2 font-bold transition-all ${collectMode === 'upi'
+                          ? 'bg-primary-burgundy border-gold text-white shadow-md'
+                          : 'bg-secondary border-color text-secondary hover:border-gold'
+                          }`}
+                      >
+                        <Smartphone size={18} className="text-gold" />
+                        <span>UPI</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setCollectMode('cash')}
+                        className={`p-3 rounded-lg border flex items-center justify-center gap-2 font-bold transition-all ${collectMode === 'cash'
+                          ? 'bg-primary-burgundy border-gold text-white shadow-md'
+                          : 'bg-secondary border-color text-secondary hover:border-gold'
+                          }`}
+                      >
+                        <Banknote size={18} className="text-gold" />
+                        <span>Cash</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="form-group mb-0">
+                    <label className="form-label font-bold text-sm">
+                      Amount Received ({currencySymbol}) *
+                    </label>
+                    <input
+                      type="number"
+                      required
+                      min={0}
+                      value={collectAmountReceived}
+                      onChange={(e) => setCollectAmountReceived(e.target.value)}
+                      className="form-control font-bold text-gold"
+                    />
+                  </div>
+
+                  {collectMode === 'upi' && (
+                    <div className="form-group mb-0">
+                      <label className="form-label text-sm">UPI / Transaction Ref (Optional)</label>
+                      <input
+                        type="text"
+                        placeholder="e.g. UTR / PhonePe Ref"
+                        value={collectReference}
+                        onChange={(e) => setCollectReference(e.target.value)}
+                        className="form-control"
+                      />
+                    </div>
+                  )}
+                </div>
+
+                <div className="modal-footer">
+                  <button
+                    type="button"
+                    onClick={() => setCollectPaymentBooking(null)}
+                    className="btn btn-outline btn-sm"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={collectingPayment}
+                    className="btn btn-gold btn-sm font-bold"
+                  >
+                    {collectingPayment
+                      ? 'Recording Payment...'
+                      : `Confirm ${collectMode.toUpperCase()} Amount Received`}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>,
+          document.body
+        )
+      }
+
+      {/* Admin Cancel & Refund Booking Modal (Portaled) */}
+      {
+        cancelRefundBooking &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="modal-overlay" onClick={() => setCancelRefundBooking(null)}>
+            <div className="modal-content" style={{ maxWidth: 'min(500px, calc(100vw - 1.5rem))' }} onClick={(e) => e.stopPropagation()}>
+              <div className="modal-header">
+                <h3 className="font-serif font-bold text-lg text-danger flex items-center gap-2">
+                  {cancelRefundAction === 'refund' ? <RotateCcw size={18} className="text-gold" /> : <AlertTriangle size={18} />}
+                  <span>
+                    {cancelRefundAction === 'refund'
+                      ? 'Issue Refund to Customer'
+                      : 'Cancel Booking & Refund'}
+                  </span>
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setCancelRefundBooking(null)}
+                  className="btn btn-outline btn-sm"
+                >
+                  ✕
+                </button>
+              </div>
+
+              <form onSubmit={handleConfirmCancelRefund} className="modal-booking-form">
+                <div className="modal-body flex flex-col gap-4">
+                  <div className="p-3 bg-secondary rounded-lg border border-color text-xs flex justify-between items-center">
+                    <div>
+                      <span className="font-mono font-bold text-gold block">
+                        {cancelRefundBooking.bookingReference}
+                      </span>
+                      <span className="text-main font-semibold">
+                        {cancelRefundBooking.customerName}
+                      </span>
+                      <span className="text-muted block">
+                        {cancelRefundBooking.gameId?.name} • {cancelRefundBooking.resourceId?.name}
+                      </span>
+                    </div>
+                    {isAdmin && (
+                      <div className="text-right">
+                        <span className="text-muted block">Booking Total</span>
+                        <span className="font-serif font-bold text-lg text-gold">
+                          {currencySymbol}{cancelRefundBooking.totalAmount}
+                        </span>
+                      </div>
                     )}
                   </div>
-                )}
-            </div>
 
-            <div className="modal-footer">
-              <button
-                type="button"
-                onClick={() => setCancelRefundBooking(null)}
-                className="btn btn-outline btn-sm"
-              >
-                Back
-              </button>
-              <button
-                type="submit"
-                disabled={submittingCancelRefund}
-                className={`btn btn-sm font-bold ${cancelRefundAction === 'refund' ? 'btn-gold' : 'btn-danger'
-                  }`}
-              >
-                {submittingCancelRefund
-                  ? 'Processing...'
-                  : cancelRefundAction === 'refund'
-                    ? `Confirm Refund (${currencySymbol}${refundAmountInput || 0})`
-                    : isAdmin && issueRefundToggle &&
-                      (cancelRefundBooking.paymentStatus === 'paid' ||
-                        Number(cancelRefundBooking.amountReceived) > 0)
-                      ? `Cancel & Refund ${currencySymbol}${refundAmountInput || 0}`
-                      : 'Confirm Cancellation'}
-              </button>
+                  {cancelRefundAction === 'cancel' && (
+                    <div className="form-group mb-0">
+                      <label className="form-label text-sm font-bold">
+                        Cancellation / Shop Issue Reason *
+                      </label>
+                      <div className="flex flex-wrap gap-1.5 mb-2">
+                        {[
+                          'Shop / Table Maintenance Issue',
+                          'Power / Technical Outage',
+                          'Table Unavailable',
+                          'Customer Request'
+                        ].map((preset) => (
+                          <button
+                            key={preset}
+                            type="button"
+                            onClick={() => setCancelReasonInput(preset)}
+                            className={`btn btn-xs ${cancelReasonInput === preset ? 'btn-gold' : 'btn-outline'
+                              }`}
+                          >
+                            {preset}
+                          </button>
+                        ))}
+                      </div>
+                      <textarea
+                        rows={2}
+                        required
+                        placeholder="Explain reason for cancellation..."
+                        value={cancelReasonInput}
+                        onChange={(e) => setCancelReasonInput(e.target.value)}
+                        className="form-control"
+                      />
+                    </div>
+                  )}
+
+                  {isAdmin &&
+                    (cancelRefundBooking.paymentStatus === 'paid' ||
+                      cancelRefundBooking.paymentStatus === 'partially_paid' ||
+                      Number(cancelRefundBooking.amountReceived) > 0 ||
+                      cancelRefundAction === 'refund') && (
+                      <div className="p-3 bg-secondary rounded-lg border border-gold flex flex-col gap-3">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-bold uppercase tracking-wider text-gold">
+                            Customer Refund Details
+                          </span>
+                          {cancelRefundAction === 'cancel' && (
+                            <label className="flex items-center gap-2 text-xs text-main cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={issueRefundToggle}
+                                onChange={(e) => setIssueRefundToggle(e.target.checked)}
+                              />
+                              <span>Issue Refund</span>
+                            </label>
+                          )}
+                        </div>
+
+                        {(issueRefundToggle || cancelRefundAction === 'refund') && (
+                          <>
+                            <div className="form-group mb-0">
+                              <label className="form-label text-xs font-bold">
+                                Refund Amount ({currencySymbol}) *
+                              </label>
+                              <input
+                                type="number"
+                                required
+                                min={0}
+                                value={refundAmountInput}
+                                onChange={(e) => setRefundAmountInput(e.target.value)}
+                                className="form-control font-bold text-gold"
+                              />
+                            </div>
+
+                            <div className="form-group mb-0">
+                              <label className="form-label text-xs font-bold">Refund Mode *</label>
+                              <div className="grid grid-cols-1 sm-grid-cols-3 gap-2">
+                                {[
+                                  { id: 'upi', label: 'UPI', icon: Smartphone },
+                                  { id: 'cash', label: 'Cash', icon: Banknote },
+                                  { id: 'original', label: 'Original', icon: RotateCcw }
+                                ].map((m) => {
+                                  const IconComp = m.icon;
+                                  return (
+                                    <button
+                                      key={m.id}
+                                      type="button"
+                                      onClick={() => setRefundModeInput(m.id)}
+                                      className={`p-2 rounded border flex items-center justify-center gap-1.5 text-xs font-bold ${refundModeInput === m.id
+                                        ? 'bg-primary-burgundy border-gold text-white'
+                                        : 'bg-tertiary border-color text-secondary hover:border-gold'
+                                        }`}
+                                    >
+                                      <IconComp size={14} className="text-gold" />
+                                      <span>{m.label}</span>
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+
+                            <div className="form-group mb-0">
+                              <label className="form-label text-xs">
+                                Refund Reference / Txn ID (Optional)
+                              </label>
+                              <input
+                                type="text"
+                                placeholder="e.g. UPI Refund Ref / Cash Voucher"
+                                value={refundRefInput}
+                                onChange={(e) => setRefundRefInput(e.target.value)}
+                                className="form-control"
+                              />
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    )}
+                </div>
+
+                <div className="modal-footer">
+                  <button
+                    type="button"
+                    onClick={() => setCancelRefundBooking(null)}
+                    className="btn btn-outline btn-sm"
+                  >
+                    Back
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={submittingCancelRefund}
+                    className={`btn btn-sm font-bold ${cancelRefundAction === 'refund' ? 'btn-gold' : 'btn-danger'
+                      }`}
+                  >
+                    {submittingCancelRefund
+                      ? 'Processing...'
+                      : cancelRefundAction === 'refund'
+                        ? `Confirm Refund (${currencySymbol}${refundAmountInput || 0})`
+                        : isAdmin && issueRefundToggle &&
+                          (cancelRefundBooking.paymentStatus === 'paid' ||
+                            Number(cancelRefundBooking.amountReceived) > 0)
+                          ? `Cancel & Refund ${currencySymbol}${refundAmountInput || 0}`
+                          : 'Confirm Cancellation'}
+                  </button>
+                </div>
+              </form>
             </div>
-          </form>
-        </div>
-      </div>,
-      document.body
-    )
-}
+          </div>,
+          document.body
+        )
+      }
     </div >
   );
 };

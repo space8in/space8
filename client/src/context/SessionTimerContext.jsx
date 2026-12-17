@@ -146,11 +146,11 @@ export const SessionTimerProvider = ({ children }) => {
     }
   }, [isAuthenticated, isOperationsUser]);
 
-  // Poll every 5 seconds for Admin/Staff; refresh cleanly when user auth changes
+  // Poll every 3 seconds for Admin/Staff; refresh cleanly when user auth changes
   useEffect(() => {
     refreshSessions();
     if (!isOperationsUser) return undefined;
-    const interval = setInterval(refreshSessions, 5000);
+    const interval = setInterval(refreshSessions, 3000);
     return () => clearInterval(interval);
   }, [refreshSessions, isOperationsUser]);
 

@@ -60,7 +60,7 @@ export const SettingsProvider = ({ children }) => {
   useEffect(() => {
     if (settings) {
       const name = settings.loungeName?.trim() || 'Space8';
-      const tagline = settings.tagline?.trim() || 'Luxury American Billiards & Gaming Lounge';
+      const tagline = settings.tagline?.trim() || 'Luxury American Pool, Snooker & Gaming Lounge';
       document.title = `${name} — ${tagline}`;
     }
   }, [settings]);

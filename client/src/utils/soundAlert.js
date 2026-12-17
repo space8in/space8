@@ -1,4 +1,4 @@
-// Space8 Billiards Lounge - Web Audio API Alert Chime
+// Space8 - Web Audio API Alert Chime
 // High-priority dual-sequence bell chime for Time Ended & Session Completed notifications
 
 let audioCtx = null;

@@ -1,4 +1,4 @@
-// Space8 Billiards Lounge - Desktop & Pop Notification Helper
+// Space8 - Desktop & Pop Notification Helper
 
 export const requestNotificationPermission = async () => {
   if (!('Notification' in window)) {

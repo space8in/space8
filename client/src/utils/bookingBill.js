@@ -17,7 +17,7 @@ export const downloadBookingBill = (booking, settings = {}) => {
   if (!booking || typeof document === 'undefined') return;
 
   const loungeName = (settings?.loungeName || 'SPACE8').toUpperCase();
-  const tagline = settings?.tagline || 'Luxury American Billiards & Gaming Lounge';
+  const tagline = settings?.tagline || 'Luxury American Pool, Snooker & Gaming Lounge';
   const currency = settings?.currencySymbol || '₹';
   const address = settings?.address || 'Main Road, Areekode, Malappuram, Kerala 673639';
   const receptionPhone = settings?.contactPhone || '+91 98765 43210';

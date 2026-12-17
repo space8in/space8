@@ -8,7 +8,7 @@ const siteSettingsSchema = new mongoose.Schema(
     },
     tagline: {
       type: String,
-      default: 'Luxury American Billiards & Gaming Lounge'
+      default: 'Luxury American Pool, Snooker & Gaming Lounge'
     },
     logo: {
       type: String,
@@ -20,7 +20,7 @@ const siteSettingsSchema = new mongoose.Schema(
     },
     contactEmail: {
       type: String,
-      default: 'contact@billiardslounge.site'
+      default: 'space8.in@gmail.com'
     },
     address: {
       type: String,

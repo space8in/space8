@@ -25,7 +25,9 @@ const {
 
 router.post('/register', authLimiter, validateRegister, register);
 router.post('/verify-email-otp', authLimiter, validateOtpVerification, verifyEmailOtp);
+router.post('/verify-admin-otp', authLimiter, validateOtpVerification, verifyEmailOtp);
 router.post('/resend-otp', authLimiter, validateResendOtp, resendEmailOtp);
+router.post('/resend-admin-otp', authLimiter, validateResendOtp, resendEmailOtp);
 router.post('/login', authLimiter, validateLogin, login);
 router.post('/logout', logout);
 router.get('/me', protect, getMe);

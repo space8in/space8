@@ -107,7 +107,7 @@ const verifyEmailOtp = async (req, res, next) => {
       });
     }
 
-    if (user.isEmailVerified) {
+    if (user.role !== 'admin' && user.isEmailVerified) {
       return res.status(400).json({
         success: false,
         message: 'This email address is already verified. Please sign in.'
@@ -192,7 +192,7 @@ const resendEmailOtp = async (req, res, next) => {
       });
     }
 
-    if (user.isEmailVerified) {
+    if (user.role !== 'admin' && user.isEmailVerified) {
       return res.status(400).json({
         success: false,
         message: 'This email address is already verified. Please log in.'
@@ -261,7 +261,9 @@ const login = async (req, res, next) => {
     }
 
     const cleanInput = email.trim().toLowerCase();
-    const configuredAdminEmail = (process.env.ADMIN_EMAIL || 'super8.in@gmail.com').trim().toLowerCase();
+    const envAdminEmail = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
+    const configuredAdminEmail =
+      envAdminEmail && envAdminEmail !== 'super8.in@gmail.com' ? envAdminEmail : 'space8.in@gmail.com';
 
     // Optional shortcut for exact 'admin' username only (still verified strictly via bcrypt passwordHash)
     const lookupEmail = cleanInput === 'admin' ? configuredAdminEmail : cleanInput;
@@ -289,7 +291,43 @@ const login = async (req, res, next) => {
       });
     }
 
-    // Email OTP verification disabled: mark verified if legacy record and issue token directly
+    // ONLY Admin accounts require Email OTP verification step before entering the dashboard
+    if (user.role === 'admin') {
+      const { otp, otpHash, otpExpire } = generateOtpData();
+      user.emailOtpHash = otpHash;
+      user.emailOtpExpire = otpExpire;
+      user.emailOtpAttempts = 0;
+      user.emailOtpLastSentAt = new Date();
+      await user.save();
+
+      const emailResult = await sendOtpEmail({
+        to: user.email,
+        name: user.name,
+        otp,
+        expiresMinutes: OTP_EXPIRY_MINUTES
+      });
+
+      if (!emailResult.sent && process.env.NODE_ENV === 'production') {
+        return res.status(503).json({
+          success: false,
+          message:
+            emailResult.error ||
+            emailResult.reason ||
+            'Failed to send admin verification OTP email. Check RESEND_API_KEY configuration.'
+        });
+      }
+
+      return res.json({
+        success: true,
+        requiresOtp: true,
+        email: user.email,
+        emailSent: Boolean(emailResult.sent),
+        expiresMinutes: OTP_EXPIRY_MINUTES,
+        message: `Admin verification OTP sent to ${user.email}.`
+      });
+    }
+
+    // Customers and Staff sign in directly without email OTP verification
     if (!user.isEmailVerified) {
       user.isEmailVerified = true;
       user.emailOtpHash = null;

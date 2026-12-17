@@ -1,8 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useSettings } from '../context/SettingsContext';
-import { Mail, Lock, ArrowRight } from 'lucide-react';
+import { Mail, Lock, ArrowRight, ShieldCheck, ArrowLeft, RefreshCw } from 'lucide-react';
 import BrandLogoIcon from '../components/common/BrandLogoIcon';
 
 const Login = () => {
@@ -10,10 +10,24 @@ const Login = () => {
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  const { login } = useAuth();
+  // Admin-only Email OTP Verification Window State
+  const [otpWindow, setOtpWindow] = useState(false);
+  const [pendingAdminEmail, setPendingAdminEmail] = useState('');
+  const [otpCode, setOtpCode] = useState('');
+  const [verifyingOtp, setVerifyingOtp] = useState(false);
+  const [resendingOtp, setResendingOtp] = useState(false);
+  const [resendCooldown, setResendCooldown] = useState(0);
+
+  const { login, verifyEmailOtp, resendOtp } = useAuth();
   const { loungeName } = useSettings();
   const navigate = useNavigate();
   const location = useLocation();
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return undefined;
+    const t = setTimeout(() => setResendCooldown((c) => Math.max(0, c - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [resendCooldown]);
 
   const getDestination = () => {
     const fromState = location.state?.from;
@@ -39,10 +53,116 @@ const Login = () => {
     const res = await login(email, password);
     setSubmitting(false);
 
-    if (res?.success) {
+    if (res?.requiresOtp) {
+      setPendingAdminEmail(res.email || email.trim().toLowerCase());
+      setOtpCode('');
+      setResendCooldown(60);
+      setOtpWindow(true);
+      return;
+    }
+
+    if (res?.success && res.user) {
       routeByUserRole(res.user);
     }
   };
+
+  const handleVerifyAdminOtp = async (e) => {
+    e.preventDefault();
+    if (!otpCode.trim()) return;
+    setVerifyingOtp(true);
+    const res = await verifyEmailOtp(pendingAdminEmail, otpCode);
+    setVerifyingOtp(false);
+
+    if (res?.success && res.user) {
+      routeByUserRole(res.user);
+    }
+  };
+
+  const handleResendAdminOtp = async () => {
+    if (resendCooldown > 0 || resendingOtp) return;
+    setResendingOtp(true);
+    const res = await resendOtp(pendingAdminEmail);
+    setResendingOtp(false);
+    setResendCooldown(res?.retryAfter || 60);
+  };
+
+  if (otpWindow) {
+    return (
+      <div className="login-page py-16">
+        <div className="container max-w-md mx-auto">
+          <div className="card p-8 border-gold">
+            <div className="text-center mb-6">
+              <div className="w-14 h-14 rounded-full bg-gold/15 text-gold border border-gold flex items-center justify-center mx-auto mb-3">
+                <ShieldCheck size={28} />
+              </div>
+              <span className="badge badge-gold text-xxs mb-2">Admin Security Verification</span>
+              <h1 className="text-2xl font-serif font-bold text-main">Enter Email OTP</h1>
+              <p className="text-secondary text-xs mt-1 leading-relaxed">
+                We sent a 6-digit verification code to{' '}
+                <strong className="text-burgundy">{pendingAdminEmail}</strong>. Enter it below to unlock the {loungeName} Admin Desk.
+              </p>
+            </div>
+
+            <form onSubmit={handleVerifyAdminOtp}>
+              <div className="form-group">
+                <label className="form-label">6-Digit Verification Code *</label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  required
+                  maxLength={6}
+                  placeholder="• • • • • •"
+                  value={otpCode}
+                  onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  className="form-control text-center font-mono text-2xl font-bold tracking-widest"
+                  autoFocus
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={verifyingOtp || otpCode.length !== 6}
+                className="btn btn-primary w-full py-3 mt-2 font-bold"
+              >
+                <span>{verifyingOtp ? 'Verifying Admin OTP...' : 'Verify & Open Admin Desk'}</span>
+                <ArrowRight size={16} />
+              </button>
+            </form>
+
+            <div className="mt-5 pt-4 border-t border-color flex items-center justify-between gap-2 flex-wrap text-xs">
+              <button
+                type="button"
+                onClick={() => {
+                  setOtpWindow(false);
+                  setOtpCode('');
+                }}
+                className="btn btn-outline btn-xs flex items-center gap-1"
+              >
+                <ArrowLeft size={13} />
+                <span>Back to Sign In</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleResendAdminOtp}
+                disabled={resendCooldown > 0 || resendingOtp}
+                className="btn btn-outline btn-xs text-gold flex items-center gap-1"
+              >
+                <RefreshCw size={12} />
+                <span>
+                  {resendingOtp
+                    ? 'Sending...'
+                    : resendCooldown > 0
+                    ? `Resend in ${resendCooldown}s`
+                    : 'Resend OTP'}
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="login-page py-16">

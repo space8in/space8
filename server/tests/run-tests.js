@@ -25,7 +25,7 @@ const assert = (condition, testName) => {
 
 const runAllTests = async () => {
   console.log('\n======================================================');
-  console.log('🧪 RUNNING BILLIARDS LOUNGE FULL-STACK BACKEND SUITE');
+  console.log('🧪 RUNNING SPACE8 FULL-STACK BACKEND SUITE');
   console.log('======================================================\n');
 
   try {
@@ -35,8 +35,8 @@ const runAllTests = async () => {
 
     // Test 1: Admin Account Setup & Password Hashing
     console.log('--- Test Suite 1: Authentication & Authorization ---');
-    const adminEmail = (process.env.ADMIN_EMAIL || 'admin@billiardslounge.com').toLowerCase();
-    const adminPassword = process.env.ADMIN_PASSWORD || 'Admin@12345';
+    const adminEmail = (process.env.ADMIN_EMAIL || 'space8.in@gmail.com').toLowerCase();
+    const adminPassword = process.env.ADMIN_PASSWORD || 'eight';
     const admin = await User.findOne({ email: adminEmail });
     assert(admin !== null, 'Admin account exists in database');
     assert(admin.role === 'admin', 'Admin role is correctly assigned');

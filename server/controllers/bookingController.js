@@ -937,7 +937,7 @@ const createAdminBooking = async (req, res, next) => {
 
     // Resolve customer email (allow walk-in without phone or email; create fallback address)
     const cleanPhone = resolvedPhone.replace(/[^a-zA-Z0-9]/g, '') || Date.now().toString(36);
-    const fallbackEmail = `walkin_${cleanPhone}@billiardslounge.local`;
+    const fallbackEmail = `walkin_${cleanPhone}@space8.local`;
     const resolvedEmail = (customerEmail && customerEmail.trim()) ? customerEmail.trim().toLowerCase() : fallbackEmail;
 
     // Concurrency conflict check on resolved resource

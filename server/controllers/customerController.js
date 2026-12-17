@@ -42,7 +42,7 @@ const summarizeBookings = (bookingList) => {
  * Format display email for walk-in / phone-only records
  */
 const formatCustomerEmail = (email) => {
-  if (!email || email.endsWith('@billiardslounge.local')) {
+  if (!email || email.endsWith('@space8.local') || email.endsWith('@billiardslounge.local')) {
     return 'Phone Booking (No Email)';
   }
   return email;

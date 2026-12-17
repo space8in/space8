@@ -63,7 +63,7 @@ const Games = () => {
             What are you <span className="text-burgundy italic">playing</span> today?
           </h1>
           <p className="text-secondary text-sm mt-1">
-            Tap any table or zone to pick your slot. No advance payment — pay after play.
+            Tap any table or zone to pick your preferred time slot.
           </p>
         </div>
 

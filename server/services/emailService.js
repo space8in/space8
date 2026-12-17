@@ -123,13 +123,13 @@ const sendEmail = async ({ to, subject, html, text }) => {
  */
 const sendOtpEmail = async ({ to, name, otp, expiresMinutes = 10 }) => {
   const subject = `${otp} is your Space8 verification code`;
-  const text = `Hello ${name},\n\nYour Space8 email verification code is: ${otp}\n\nThis code expires in ${expiresMinutes} minutes. Do not share it with anyone.\n\n- Space8 Billiards & Lounge`;
+  const text = `Hello ${name},\n\nYour Space8 email verification code is: ${otp}\n\nThis code expires in ${expiresMinutes} minutes. Do not share it with anyone.\n\n- Space8`;
 
   const html = `
     <div style="font-family: 'Helvetica Neue', Arial, sans-serif; max-width: 560px; margin: 0 auto; background: #180A10; color: #FFF7F2; padding: 32px; border-radius: 14px; border: 1px solid #59303F;">
       <div style="text-align: center; margin-bottom: 24px;">
         <h1 style="color: #D4AF70; font-size: 28px; margin: 0; letter-spacing: 3px;">SPACE8</h1>
-        <p style="color: #C8B8BF; margin: 6px 0 0 0; font-size: 13px; letter-spacing: 1px;">AMERICAN BILLIARDS & LOUNGE</p>
+        <p style="color: #C8B8BF; margin: 6px 0 0 0; font-size: 13px; letter-spacing: 1px;">SPACE8 LOUNGE</p>
       </div>
 
       <div style="background: #251018; border-radius: 10px; padding: 24px; border: 1px solid #59303F; text-align: center;">

@@ -152,51 +152,63 @@ const initialGamesData = [
   }
 ];
 
+const syncAdminAccount = async () => {
+  const envEmail = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
+  const adminEmail =
+    envEmail && envEmail !== 'super8.in@gmail.com' ? envEmail : 'space8.in@gmail.com';
+  const envPass = process.env.ADMIN_PASSWORD || '';
+  const adminPassword = envPass && envPass !== 'Eight@8' ? envPass : 'eight';
+
+  if (process.env.NODE_ENV === 'production' && (!adminEmail || adminPassword.length < 4)) {
+    throw new Error('FATAL: ADMIN_EMAIL and ADMIN_PASSWORD are required in production.');
+  }
+
+  // Migrate/remove legacy super8.in@gmail.com or admin@billiardslounge.com admin accounts
+  const legacyAdmins = await User.find({
+    email: { $in: ['super8.in@gmail.com', 'admin@billiardslounge.com'] },
+    role: 'admin'
+  });
+
+  let adminUser = await User.findOne({ email: adminEmail });
+  if (!adminUser && legacyAdmins.length > 0) {
+    adminUser = legacyAdmins[0];
+    adminUser.email = adminEmail;
+  } else if (legacyAdmins.length > 0) {
+    await User.deleteMany({
+      email: { $in: ['super8.in@gmail.com', 'admin@billiardslounge.com'] },
+      _id: { $ne: adminUser._id }
+    });
+  }
+
+  const adminName = process.env.ADMIN_NAME || 'Space8 Admin';
+  if (!adminUser) {
+    const passwordHash = await User.hashPassword(adminPassword);
+    await User.create({
+      name: adminName,
+      email: adminEmail,
+      phone: '+91 98765 00000',
+      passwordHash,
+      role: 'admin',
+      isActive: true,
+      isEmailVerified: true
+    });
+    console.log(`[Seed] Created Administrator account: ${adminEmail}`);
+  } else {
+    adminUser.name = adminName;
+    adminUser.role = 'admin';
+    adminUser.isActive = true;
+    adminUser.isEmailVerified = true;
+    adminUser.passwordHash = await User.hashPassword(adminPassword);
+    await adminUser.save();
+    console.log(`[Seed] Synchronized Administrator credentials: ${adminEmail}`);
+  }
+};
+
 const seedDatabase = async () => {
   console.log('[Seed] Starting database initialization...');
 
-  // 1. Seed or Verify Configured Administrator Account (no hardcoded backdoor credentials)
-  const adminEmail = (process.env.ADMIN_EMAIL || (process.env.NODE_ENV !== 'production' ? 'super8.in@gmail.com' : '')).trim().toLowerCase();
-  const adminPassword = process.env.ADMIN_PASSWORD || '';
-
-  if (process.env.NODE_ENV === 'production' && (!adminEmail || adminPassword.length < 10)) {
-    throw new Error('FATAL: ADMIN_EMAIL and strong ADMIN_PASSWORD (>= 10 chars) are required in production.');
-  }
-
-  const adminAccountsToSync = adminEmail && adminPassword
-    ? [
-        {
-          name: process.env.ADMIN_NAME || 'Lounge Super Admin',
-          email: adminEmail,
-          password: adminPassword,
-          phone: '+91 98765 00000'
-        }
-      ]
-    : [];
-
-  for (const acc of adminAccountsToSync) {
-    let adminUser = await User.findOne({ email: acc.email });
-    if (!adminUser) {
-      const passwordHash = await User.hashPassword(acc.password);
-      await User.create({
-        name: acc.name,
-        email: acc.email,
-        phone: acc.phone,
-        passwordHash,
-        role: 'admin',
-        isActive: true,
-        isEmailVerified: true
-      });
-      console.log(`[Seed] Created Administrator account: ${acc.email}`);
-    } else {
-      adminUser.role = 'admin';
-      adminUser.isActive = true;
-      adminUser.isEmailVerified = true;
-      adminUser.passwordHash = await User.hashPassword(acc.password);
-      await adminUser.save();
-      console.log(`[Seed] Synchronized Administrator credentials: ${acc.email}`);
-    }
-  }
+  // 1. Seed or Verify Configured Administrator Account
+  await syncAdminAccount();
 
   // Ensure all user accounts are marked verified (OTP verification is disabled)
   const legacyRes = await User.updateMany(
@@ -256,7 +268,8 @@ const seedDatabase = async () => {
   // 4. Seed Site Settings & Branding
   const brandingDetails = {
     loungeName: 'Space8',
-    tagline: 'Luxury American Billiards & Gaming Lounge',
+    tagline: 'Luxury American Pool, Snooker & Gaming Lounge',
+    contactEmail: 'space8.in@gmail.com',
     address: 'Main Road, Areekode, Malappuram, Kerala 673639',
     city: 'Areekode',
     state: 'Kerala',
@@ -264,7 +277,7 @@ const seedDatabase = async () => {
     mapUrl: 'https://maps.google.com/?q=11.232889,76.038278',
     mapEmbedUrl: 'https://maps.google.com/maps?q=11.232889,76.038278&hl=en&z=17&output=embed',
     heroContent: {
-      badge: 'Space8 Premium Billiards & Lounge',
+      badge: 'Space8 Lounge',
       heading: 'One Space Endless Experience',
       subheading: 'Experience world-class American tournament pool, championship snooker tables, next-gen PS5 gaming pods. Book online in seconds.',
       bgImage: 'https://images.unsplash.com/photo-1544919982-b61976f0ba43?auto=format&fit=crop&w=2000&q=85',
@@ -388,7 +401,27 @@ const removeDeprecatedChessGames = async () => {
  * that may have been persisted in MongoDB previously.
  */
 const syncBuiltInGameAssets = async () => {
+  await syncAdminAccount();
   await removeDeprecatedChessGames();
+
+  // Keep SiteSettings clean with Space8 branding
+  await SiteSettings.updateMany(
+    {
+      $or: [
+        { tagline: /billiards lounge/i },
+        { contactEmail: /billiardslounge/i },
+        { 'heroContent.badge': /billiards/i }
+      ]
+    },
+    {
+      $set: {
+        loungeName: 'Space8',
+        tagline: 'Luxury American Pool, Snooker & Gaming Lounge',
+        contactEmail: 'space8.in@gmail.com',
+        'heroContent.badge': 'Space8 Lounge'
+      }
+    }
+  );
 
   const staticMap = {
     'snooker-championship': {

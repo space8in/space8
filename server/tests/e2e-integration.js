@@ -88,22 +88,47 @@ const runE2E = async () => {
     if (!meRes.ok || meRes.data.user.role !== 'customer') throw new Error('Customer profile failed or role mismatch');
     console.log('  ✅ 3. Customer profile retrieved, role confirmed as customer');
 
-    // 4. Admin Login
-    const adminEmail = (process.env.ADMIN_EMAIL || 'admin@billiardslounge.com').toLowerCase();
-    const adminPassword = process.env.ADMIN_PASSWORD || 'Admin@12345';
+    // 4. Admin Login (requires Email OTP verification before token is issued)
+    const adminEmail = (process.env.ADMIN_EMAIL && process.env.ADMIN_EMAIL !== 'super8.in@gmail.com'
+      ? process.env.ADMIN_EMAIL
+      : 'space8.in@gmail.com'
+    ).toLowerCase();
+    const adminPassword = process.env.ADMIN_PASSWORD && process.env.ADMIN_PASSWORD !== 'Eight@8'
+      ? process.env.ADMIN_PASSWORD
+      : 'eight';
     const adminLoginRes = await request('POST', '/api/auth/login', {
       email: adminEmail,
       password: adminPassword
     });
-    if (!adminLoginRes.ok || adminLoginRes.data.user?.role !== 'admin') {
-      throw new Error(`Admin login failed: ${JSON.stringify(adminLoginRes.data)} (Email: ${adminEmail})`);
+    if (!adminLoginRes.ok || !adminLoginRes.data.requiresOtp || adminLoginRes.data.token) {
+      throw new Error(`Admin login should require OTP and withhold token: ${JSON.stringify(adminLoginRes.data)} (Email: ${adminEmail})`);
     }
-    const adminToken = adminLoginRes.data.token;
+    const adminOtpCode = '482910';
+    const adminOtpHash = crypto.createHash('sha256').update(adminOtpCode).digest('hex');
+    await User.updateOne(
+      { email: adminEmail },
+      { $set: { emailOtpHash: adminOtpHash, emailOtpExpire: new Date(Date.now() + 10 * 60 * 1000), emailOtpAttempts: 0 } }
+    );
+    const badOtpRes = await request('POST', '/api/auth/verify-admin-otp', {
+      email: adminEmail,
+      otp: '000000'
+    });
+    if (badOtpRes.status !== 400) {
+      throw new Error(`Invalid admin OTP was not rejected! Status: ${badOtpRes.status}`);
+    }
+    const adminOtpRes = await request('POST', '/api/auth/verify-admin-otp', {
+      email: adminEmail,
+      otp: adminOtpCode
+    });
+    if (!adminOtpRes.ok || !adminOtpRes.data.token || adminOtpRes.data.user?.role !== 'admin') {
+      throw new Error(`Admin OTP verification failed: ${JSON.stringify(adminOtpRes.data)}`);
+    }
+    const adminToken = adminOtpRes.data.token;
     const tokenPayload = JSON.parse(Buffer.from(adminToken.split('.')[1], 'base64url').toString('utf8'));
     if (tokenPayload.exp !== undefined) {
       throw new Error(`JWT token should not have time expiration (found exp=${tokenPayload.exp})`);
     }
-    console.log('  ✅ 4. Admin login succeeded with non-expiring JWT token');
+    console.log(`  ✅ 4. Admin (${adminEmail}) password + Email OTP verification succeeded with non-expiring JWT token`);
 
     // 5. Fetch Public Games
     const gamesRes = await request('GET', '/api/games');
